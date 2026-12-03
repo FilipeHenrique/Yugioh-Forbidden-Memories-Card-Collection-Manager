@@ -11,14 +11,12 @@ Gerenciador de coleção para as **722 cartas do Yu-Gi-Oh! Forbidden Memories**.
 
 ### Coleção
 - **As 722 cartas do FM**, com imagem, número, tipo, atributo, nível, ATK/DEF e guardian stars.
-- **Marcar:** clique na carta para marcar que você tem. As que faltam ficam em cinza.
-- **Desmarcar** pede confirmação, para um clique errado não apagar a carta.
+- **Adicionar e remover:** clique na carta para adicioná-la à coleção, e clique de novo para remover. As que você tem ficam acesas e as que faltam, em cinza.
+- **Desfazer:** cada clique mostra um aviso com **Desfazer** por alguns segundos (<kbd>Ctrl+Z</kbd> também desfaz). Cliques seguidos viram um aviso só, como "3 adicionadas · 1 removida", e o Desfazer volta todos de uma vez.
 - **Detalhes:** o ícone **⤢**, que aparece ao passar o mouse, abre a carta. Na grade, o nome da carta também abre.
 - **★ Quero** marca as cartas que têm prioridade de compra.
 - **Cópias:** você registra quantas tem de cada carta, e o selo ×2 aparece na imagem.
 - **Backup:** Exportar/Importar a coleção em JSON. Antes de substituir, o app compara o que você tem hoje com o que vem no arquivo.
-
-![Confirmação ao desmarcar](docs/screenshots/confirm.webp)
 
 ### Barra do topo
 - **Ir para carta:** digite parte do nome (do FM, do TCG ou em português, sem diferenciar acento) ou o número. O campo não filtra: ele leva até a carta e a destaca, e na pasta folheia direto até ela. <kbd>↓</kbd>/<kbd>Enter</kbd> vão para a próxima, <kbd>↑</kbd>/<kbd>Shift+Enter</kbd> para a anterior, e <kbd>/</kbd> foca o campo.
@@ -29,10 +27,10 @@ Gerenciador de coleção para as **722 cartas do Yu-Gi-Oh! Forbidden Memories**.
 Os filtros ficam numa **barra à direita** que recolhe. Recolhida, sobra uma faixa com o ícone, o número de filtros ativos e um × para limpar.
 
 - **Ordenação** por nº, nome, ATK, DEF ou nível. Na pasta, a ordem é sempre por número.
-- **Filtros em chips com ícone e contagem:** categoria, tipo de monstro, atributo, guardian star, faixa de nível, ATK mínimo, duelista que dropa a carta e se a carta existe no TCG. Os rótulos estão em português (Dragão, Trevas, Sol…).
+- **Filtros em chips com ícone e contagem:** categoria, tipo de monstro, atributo, guardian star, faixa de nível, ATK mínimo e se a carta existe no TCG. Os rótulos estão em português (Dragão, Trevas, Sol…).
 - **Vários valores por filtro:** categoria, tipo, atributo e guardian star aceitam várias opções. Dentro de um filtro vale qualquer uma delas (Dragão **ou** Trovão); entre filtros diferentes, valem todos.
 - **Opções sem resultado ficam desativadas:** uma opção que zeraria o resultado aparece apagada. Escolher só magia ou armadilha desliga os filtros que valem apenas para monstros.
-- **Marcar/Desmarcar filtradas** de uma vez, útil no cadastro inicial.
+- **Adicionar/Remover filtradas** de uma vez, útil no cadastro inicial (pede confirmação).
 
 ![Filtros: dragões e trovões que faltam, por ATK](docs/screenshots/filters.webp)
 
@@ -53,7 +51,7 @@ Com filtros ativos, a pasta é montada **só com as cartas filtradas**, em ordem
 ![Pasta montada com o filtro](docs/screenshots/binder-filtered.webp)
 
 ### Detalhes da carta
-Mostra os atributos, o password, a descrição e o nome oficial no TCG e em português. Também mostram a posição na pasta, a quantidade, **todos os drops por duelista com a probabilidade** e um link para buscar a carta na MYP.
+Mostra os atributos, o password, a descrição e o nome oficial no TCG e em português. Também mostra a posição na pasta, a quantidade e um link para buscar a carta na MYP.
 
 ![Detalhes da carta](docs/screenshots/card-detail.webp)
 
@@ -109,6 +107,7 @@ npm run dev          # http://localhost:5173
 | `npm run fetch-data` | Regenera `src/data/fm-db.json` e baixa as imagens e os ícones |
 | `npm run fetch-icons` | Baixa só os ícones dos filtros para `public/icons` |
 | `npm run fetch-art` | Regenera `src/data/art-prints.json` (requer as imagens) |
+| `npm run screenshots` | Refaz os prints do README numa instância isolada (API em memória) |
 
 ## Onde a coleção é salva
 
@@ -180,6 +179,9 @@ server/
 scripts/
   fetch-fm-db.ts         extração da base do FM DB, nomes TCG/PT e ícones
   fetch-art-prints.ts    mapa de impressões com a arte do FM
+  screenshots.mjs        prints do README (instância isolada + navegador headless)
+  fixtures/              scan de exemplo usado nos prints
+.claude/skills/          skill "atualizar-readme" (rodar antes de commit/push)
 ```
 
 ## Próximos passos

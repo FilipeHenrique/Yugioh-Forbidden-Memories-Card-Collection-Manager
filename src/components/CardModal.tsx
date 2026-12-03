@@ -1,18 +1,16 @@
 import { useEffect } from "react";
-import { POOL_LABEL, binderSlot, pt, dropsByCard, duelistById, imageUrl, isMonster, type Card } from "../data";
+import { binderSlot, pt, imageUrl, isMonster, type Card } from "../data";
 import type { AppActions } from "../useAppState";
-import { useConfirm } from "./ConfirmDialog";
+import { useToast } from "./Toast";
 
 export function CardModal({ card, app, onClose }: { card: Card; app: AppActions; onClose: () => void }) {
   const qty = app.state.collection[card.id] ?? 0;
   const wished = app.state.wishlist.includes(card.id);
-  const confirm = useConfirm();
-  const decrement = async () => {
-    if (qty === 1 && !(await confirm({ title: "Desmarcar carta?", message: `${card.name} vai voltar para "faltam".`, confirmLabel: "Desmarcar", danger: true })))
-      return;
+  const toast = useToast();
+  const decrement = () => {
     app.setQty(card.id, Math.max(0, qty - 1));
+    if (qty === 1) toast(`${card.name} removida`, { label: "Desfazer", onClick: () => app.setQty(card.id, 1) });
   };
-  const drops = (dropsByCard.get(card.id) ?? []).slice().sort((a, b) => b.prob - a.prob);
   const layout = app.state.binder;
   const bs = binderSlot(card.id, layout);
   const mypSearch = `https://mypcards.com/yugioh?ProdutoSearch%5Bquery%5D=${encodeURIComponent(card.tcgName ?? card.name)}`;
@@ -98,22 +96,6 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
             Buscar na MYP Cards ↗
           </a>
 
-          {drops.length > 0 && (
-            <>
-              <h3>Drops ({drops.length})</h3>
-              <table className="drops">
-                <tbody>
-                  {drops.map((d, i) => (
-                    <tr key={i}>
-                      <td>{duelistById.get(d.duelist)?.name ?? d.duelist}</td>
-                      <td>{POOL_LABEL[d.pool] ?? d.pool}</td>
-                      <td className="r">{((d.prob / 2048) * 100).toFixed(2)}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          )}
         </div>
       </div>
     </div>

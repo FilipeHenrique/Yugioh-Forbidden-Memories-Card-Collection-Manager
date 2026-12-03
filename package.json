@@ -12,7 +12,8 @@
     "fetch-data": "node scripts/fetch-fm-db.ts --images",
     "fetch-art": "node scripts/fetch-art-prints.ts",
     "start": "node --env-file-if-exists=.env.production server/index.ts",
-    "fetch-icons": "node scripts/fetch-fm-db.ts --icons-only"
+    "fetch-icons": "node scripts/fetch-fm-db.ts --icons-only",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

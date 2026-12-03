@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_PRESETS, binderLabel, binderShort, binderSlot, binderSpreads, sameLayout, type BinderLayout, cards, dropsByCard, duelists, imageUrl, isMonster, kindOf,
+  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_PRESETS, binderLabel, binderShort, binderSlot, binderSpreads, sameLayout, type BinderLayout, cards, imageUrl, isMonster, kindOf,
   type Card,
 } from "../data";
 import type { AppActions } from "../useAppState";
 import { CardModal } from "./CardModal";
 import { useDebounced } from "../useDebounced";
 import { useConfirm } from "./ConfirmDialog";
+import { useToast } from "./Toast";
 
 type Status = "all" | "owned" | "missing" | "wish";
 type SortKey = "id" | "name" | "atk" | "def" | "level";
@@ -19,7 +20,6 @@ type Filters = {
   type: string[];
   attribute: string[];
   star: string[];
-  duelist: string;
   tcg: "" | "yes" | "no";
   minLevel: string;
   maxLevel: string;
@@ -29,7 +29,7 @@ type Filters = {
 };
 
 const DEFAULT_FILTERS: Filters = {
-  q: "", status: "all", kind: [], type: [], attribute: [], star: [], duelist: "", tcg: "",
+  q: "", status: "all", kind: [], type: [], attribute: [], star: [], tcg: "",
   minLevel: "", maxLevel: "", minAtk: "", sort: "id", desc: false,
 };
 
@@ -111,28 +111,65 @@ export function CollectionView({ app }: { app: AppActions }) {
     } catch {}
   };
 
-  const clickTile = async (c: Card) => {
-    const qty = app.state.collection[c.id] ?? 0;
-    if (
-      qty > 0 &&
-      !(await confirm({
-        title: "Desmarcar carta?",
-        image: imageUrl(c.id),
-        message: (
-          <>
-            <b>
-              #{String(c.id).padStart(3, "0")} {c.name}
-            </b>{" "}
-            vai voltar para "faltam"{qty > 1 ? ` (você tem ${qty} cópias)` : ""}.
-          </>
-        ),
-        confirmLabel: "Desmarcar",
-        danger: true,
-      }))
-    )
-      return;
-    app.toggleOwned(c.id);
+  /**
+   * Clique adiciona/remove na hora e mostra um aviso com Desfazer (Ctrl+Z também).
+   * Cliques seguidos enquanto o aviso está na tela entram no mesmo lote e são desfeitos juntos.
+   */
+  const toast = useToast();
+  const batch = useRef<{ prev: Map<number, number>; next: Map<number, number>; at: number } | null>(null);
+  const undoBatch = () => {
+    const b = batch.current;
+    if (!b) return;
+    batch.current = null;
+    app.setState((s) => {
+      const collection = { ...s.collection };
+      for (const [id, q] of b.prev) {
+        if (q > 0) collection[id] = q;
+        else delete collection[id];
+      }
+      return { ...s, collection };
+    });
+    toast(b.prev.size === 1 ? "Desfeito" : `${b.prev.size} alterações desfeitas`);
   };
+  const clickTile = (c: Card) => {
+    const qty = app.state.collection[c.id] ?? 0;
+    const now = Date.now();
+    if (!batch.current || now - batch.current.at > 5000) batch.current = { prev: new Map(), next: new Map(), at: now };
+    const b = batch.current;
+    b.at = now;
+    if (!b.prev.has(c.id)) b.prev.set(c.id, qty);
+    b.next.set(c.id, qty > 0 ? 0 : 1);
+    app.toggleOwned(c.id);
+    // o que mudou de verdade no lote (marcar e desmarcar a mesma carta se anula)
+    let added = 0, removed = 0;
+    for (const [id, before] of b.prev) {
+      const after = b.next.get(id) ?? before;
+      if ((before > 0) === (after > 0)) continue;
+      if (after > 0) added++;
+      else removed++;
+    }
+    const changed = added + removed;
+    if (!changed) return toast("Nada alterado");
+    const label = `#${String(c.id).padStart(3, "0")} ${c.name}`;
+    const msg =
+      changed === 1
+        ? `${b.prev.size === 1 ? label : "1 carta"} ${added ? "adicionada" : "removida"}`
+        : [added && `${added} adicionada${added > 1 ? "s" : ""}`, removed && `${removed} removida${removed > 1 ? "s" : ""}`]
+            .filter(Boolean)
+            .join(" · ");
+    toast(msg, { label: "Desfazer", onClick: undoBatch });
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z" || e.shiftKey) return;
+      if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) return;
+      if (!batch.current || Date.now() - batch.current.at > 5000) return;
+      e.preventDefault();
+      undoBatch();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
 
   useEffect(() => {
@@ -165,9 +202,8 @@ export function CollectionView({ app }: { app: AppActions }) {
         (!f.minLevel && !f.maxLevel) ||
         (isMonster(c) && (c.level ?? 0) >= Number(f.minLevel || 0) && (c.level ?? 0) <= Number(f.maxLevel || 99)),
       atk: (c: Card) => !f.minAtk || (isMonster(c) && (c.atk ?? 0) >= Number(f.minAtk)),
-      duelist: (c: Card, v = f.duelist) => !v || !!dropsByCard.get(c.id)?.some((d) => d.duelist === Number(v)),
     };
-  }, [f.kind, f.type, f.attribute, f.star, f.tcg, f.minLevel, f.maxLevel, f.minAtk, f.duelist, searchQ]);
+  }, [f.kind, f.type, f.attribute, f.star, f.tcg, f.minLevel, f.maxLevel, f.minAtk, searchQ]);
   type TestKey = keyof typeof tests;
   const passes = (c: Card, skip?: TestKey) =>
     (Object.keys(tests) as TestKey[]).every((k) => k === skip || (tests[k] as (c: Card) => boolean)(c));
@@ -180,7 +216,7 @@ export function CollectionView({ app }: { app: AppActions }) {
 
   /** Quantas cartas cada opção de cada select deixaria, com os outros filtros (e o status) aplicados. */
   const facets = useMemo(() => {
-    const count = (key: "kind" | "type" | "attribute" | "star" | "tcg" | "duelist", values: string[]) => {
+    const count = (key: "kind" | "type" | "attribute" | "star" | "tcg", values: string[]) => {
       const pool = cards.filter((c) => statusOk(c) && passes(c, key));
       const multi = key === "kind" || key === "type" || key === "attribute" || key === "star";
       const test = tests[key] as (c: Card, v: string | string[]) => boolean;
@@ -192,7 +228,6 @@ export function CollectionView({ app }: { app: AppActions }) {
       attribute: count("attribute", ATTRIBUTES),
       star: count("star", GUARDIAN_STARS),
       tcg: count("tcg", ["yes", "no"]),
-      duelist: count("duelist", duelists.map((d) => String(d.id))),
     };
   }, [tests, f.status, collection, wishSet]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Os filtros de monstro não fazem sentido com categoria de magia/armadilha. */
@@ -301,11 +336,11 @@ export function CollectionView({ app }: { app: AppActions }) {
 
   const markAll = async (owned: boolean) => {
     const ok = await confirm({
-      title: owned ? `Marcar ${filtered.length} cartas como "tenho"?` : `Desmarcar ${filtered.length} cartas?`,
+      title: owned ? `Adicionar ${filtered.length} cartas à coleção?` : `Remover ${filtered.length} cartas da coleção?`,
       message: owned
-        ? "Todas as cartas que aparecem com os filtros atuais serão marcadas."
+        ? "Todas as cartas que aparecem com os filtros atuais entram na coleção."
         : "Todas as cartas que aparecem com os filtros atuais voltam para \"faltam\", incluindo a quantidade de cópias.",
-      confirmLabel: owned ? "Marcar" : "Desmarcar",
+      confirmLabel: owned ? "Adicionar" : "Remover",
       danger: !owned,
     });
     if (!ok) return;
@@ -443,7 +478,6 @@ export function CollectionView({ app }: { app: AppActions }) {
                 <button className="tile-img" onClick={() => clickTile(c)} title={c.tcgName ?? c.name}>
                   <img src={imageUrl(c.id)} alt={c.name} loading="lazy" />
                   {qty > 1 && <span className="qty">×{qty}</span>}
-                  {qty > 0 && <span className="owned-badge">✓</span>}
                   <BinderTag id={c.id} layout={app.state.binder} />
                 </button>
                 <div className="tile-foot">
@@ -561,15 +595,6 @@ export function CollectionView({ app }: { app: AppActions }) {
               </div>
             </section>
             <section>
-              <h3>Dropada por</h3>
-              <select className="fd-select" value={f.duelist} onChange={(e) => set("duelist", e.target.value)}>
-                <option value="">Qualquer duelista</option>
-                {duelists.map((d) => (
-                  <FacetOption key={d.id} value={String(d.id)} label={d.name} count={facets.duelist[String(d.id)]} current={f.duelist} />
-                ))}
-              </select>
-            </section>
-            <section>
               <h3>Existe no TCG</h3>
               <div className="fd-chips">
                 <FacetChip label="Sim" count={facets.tcg.yes} on={f.tcg === "yes"} onClick={() => set("tcg", f.tcg === "yes" ? "" : "yes")} />
@@ -579,10 +604,10 @@ export function CollectionView({ app }: { app: AppActions }) {
             {nonMonsterKind && <p className="hint">Tipo, atributo, guardian star, nível e ATK só valem para monstros.</p>}
             <section className="fd-bulk">
               <button className="link-btn" onClick={() => markAll(true)}>
-                Marcar filtradas
+                Adicionar filtradas
               </button>
               <button className="link-btn" onClick={() => markAll(false)}>
-                Desmarcar filtradas
+                Remover filtradas
               </button>
             </section>
           </div>
@@ -841,7 +866,6 @@ function BinderPage({
                 <img src={imageUrl(c.id)} alt={c.name} loading="lazy" />
               </button>
               <span className="bslot-num">#{String(c.id).padStart(3, "0")}</span>
-              {qty > 0 && <span className="owned-badge">✓</span>}
               {qty > 1 && <span className="qty">×{qty}</span>}
               {wishSet.has(c.id) && <span className="bslot-wish">★</span>}
               <ExpandButton onClick={() => onInfo(c)} name={c.name} />
@@ -854,14 +878,6 @@ function BinderPage({
 }
 
 
-/** Opção de filtro com a contagem; desativada se zeraria o resultado (a escolhida fica sempre ativa). */
-function FacetOption({ value, label, count, current }: { value: string; label: string; count: number; current: string }) {
-  return (
-    <option value={value} disabled={count === 0 && value !== current}>
-      {label} ({count})
-    </option>
-  );
-}
 
 const STAR_SYMBOL: Record<string, string> = {
   Sun: "☉", Moon: "☽", Mercury: "☿", Venus: "♀", Mars: "♂", Jupiter: "♃", Saturn: "♄", Uranus: "♅", Neptune: "♆", Pluto: "♇",

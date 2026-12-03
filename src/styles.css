@@ -263,20 +263,6 @@ button.primary:disabled {
   filter: grayscale(0.3) brightness(0.85);
 }
 
-.owned-badge {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--green);
-  color: #fff;
-  font-weight: 700;
-  font-size: 13px;
-  display: grid;
-  place-items: center;
-}
 
 .qty {
   position: absolute;
@@ -440,16 +426,7 @@ button.primary:disabled {
   font-size: 13px;
 }
 
-.drops {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
 
-.drops td {
-  padding: 3px 6px;
-  border-bottom: 1px solid var(--border);
-}
 
 .r {
   text-align: right;
@@ -865,13 +842,6 @@ button.danger:hover {
 }
 .bslot:not(.owned) .bslot-img:hover img {
   filter: grayscale(0.3) brightness(0.85);
-}
-.bslot .owned-badge {
-  width: 18px;
-  height: 18px;
-  font-size: 11px;
-  top: 4px;
-  right: 4px;
 }
 .bslot .qty {
   bottom: 4px;
@@ -2604,4 +2574,24 @@ button.danger:hover {
   .expand-btn {
     opacity: 1;
   }
+}
+
+.toast-host .toast {
+  pointer-events: auto;
+}
+.toast-action {
+  margin-left: 6px;
+  padding: 5px 12px;
+  background: none;
+  border: 1px solid var(--gold);
+  border-radius: 7px;
+  color: #f0d27a;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.toast-action:hover {
+  background: var(--gold);
+  color: #16130a;
 }

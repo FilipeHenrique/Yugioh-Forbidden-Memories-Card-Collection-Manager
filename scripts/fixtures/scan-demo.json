@@ -1,0 +1,369 @@
+{
+ "type": "fm-myp-scan",
+ "store": "LojaDemo",
+ "scannedAt": "2026-01-01T12:00:00.000Z",
+ "listings": [
+  {
+   "stockId": "11944217",
+   "printId": "yugioh_jump-en049",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician",
+   "namePt": "Mago Negro",
+   "setCode": "JUMP",
+   "setName": "Shonen Jump promotional cards",
+   "rarity": "Ultra Rare",
+   "condition": "SP - Pouco jogada",
+   "language": "Inglês",
+   "printing": "Limited",
+   "price": 1199.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/60236/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "10939661",
+   "printId": "yugioh_lob-en005",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician",
+   "namePt": "Mago Negro",
+   "setCode": "LOB",
+   "setName": "A Lenda do Dragão Branco de Olhos Azuis",
+   "rarity": "Ultra Rare",
+   "condition": "SP - Pouco jogada",
+   "language": "Inglês",
+   "printing": "",
+   "price": 399.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/52538/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "10415119",
+   "printId": "yugioh_tn23-en001",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician",
+   "namePt": "Mago Negro",
+   "setCode": "TN23",
+   "setName": "25th Anniversary Tin: Dueling Heroes",
+   "rarity": "Quarter Century Secret Rare",
+   "condition": "NM - Quase nova",
+   "language": "Inglês",
+   "printing": "1st",
+   "price": 250,
+   "quantity": 3,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/201230/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "11944794",
+   "printId": "yugioh_dusa-en100",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician",
+   "namePt": "Mago Negro",
+   "setCode": "DUSA",
+   "setName": "Duelist Saga",
+   "rarity": "Ultra Rare",
+   "condition": "NM - Quase nova",
+   "language": "Inglês",
+   "printing": "",
+   "price": 199.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/78156/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "10413901",
+   "printId": "yugioh_lc01-en005",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician",
+   "namePt": "Mago Negro",
+   "setCode": "LC01",
+   "setName": "Legendary Collection",
+   "rarity": "Quarter Century Secret Rare",
+   "condition": "NM - Quase nova",
+   "language": "Inglês",
+   "printing": "Limited",
+   "price": 150,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/51190/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "10281970",
+   "printId": "yugioh_ra05-en083",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician",
+   "namePt": "Mago Negro",
+   "setCode": "RA05",
+   "setName": "Coleção de Raridades 5",
+   "rarity": "Starlight Rare",
+   "condition": "NM - Quase nova",
+   "language": "Inglês",
+   "printing": "1st",
+   "price": 119.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/320828/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "5605812",
+   "printId": "yugioh_sbc2-ena12",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician",
+   "namePt": "Mago Negro",
+   "setCode": "SBC2",
+   "setName": "Speed Duel: Battle City Finals",
+   "rarity": "Prismatic Secret Rare",
+   "condition": "NM - Quase nova",
+   "language": "Inglês",
+   "printing": "1st",
+   "price": 118.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/258593/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "12571156",
+   "printId": "yugioh_sdy-006",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician",
+   "namePt": "Mago Negro",
+   "setCode": "SDY",
+   "setName": "Starter Deck: Yugi",
+   "rarity": "Ultra Rare",
+   "condition": "HP - Jogada demais",
+   "language": "Inglês",
+   "printing": "",
+   "price": 98.9,
+   "quantity": 5,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/59590/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "12571181",
+   "printId": "yugioh_bpt-007",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician",
+   "namePt": "Mago Negro",
+   "setCode": "BPT_2",
+   "setName": "2003 Booster Pack Tins",
+   "rarity": "Secret Rare",
+   "condition": "DM - Danificada",
+   "language": "Inglês",
+   "printing": "",
+   "price": 89.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/44067/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "10485480",
+   "printId": "yugioh_sdy-006",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician",
+   "namePt": "Mago Negro",
+   "setCode": "SDY",
+   "setName": "Starter Deck: Yugi",
+   "rarity": "Ultra Rare",
+   "condition": "DM - Danificada",
+   "language": "Inglês",
+   "printing": "",
+   "price": 80,
+   "quantity": 4,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/59590/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "12602014",
+   "printId": "yugioh_ra04-en106aa4",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician (9th artwork)",
+   "namePt": "Mago Negro",
+   "setCode": "RA04",
+   "setName": "Quarter Century Stampede",
+   "rarity": "Platinum Secret Rares",
+   "condition": "NM - Quase nova",
+   "language": "Inglês",
+   "printing": "1st",
+   "price": 69.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/268576/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "6819359",
+   "printId": "yugioh_ra04-en106aa4",
+   "fmIds": [
+    35
+   ],
+   "nameEn": "Dark Magician (9th artwork)",
+   "namePt": "Mago Negro",
+   "setCode": "RA04",
+   "setName": "Quarter Century Stampede",
+   "rarity": "Platinum Secret Rares",
+   "condition": "NM - Quase nova",
+   "language": "Inglês",
+   "printing": "1st",
+   "price": 59.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/268576/mago-negro",
+   "image": ""
+  },
+  {
+   "stockId": "12108288",
+   "printId": "yugioh_rp01-en001",
+   "fmIds": [
+    1
+   ],
+   "nameEn": "Blue-Eyes White Dragon",
+   "namePt": "Dragão Branco de Olhos Azuis",
+   "setCode": "RP01",
+   "setName": "Retro Pack",
+   "rarity": "Ultra Rare",
+   "condition": "SP - Pouco jogada",
+   "language": "Inglês",
+   "printing": "",
+   "price": 3999.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/57454/dragao-branco-de-olhos-azuis",
+   "image": ""
+  },
+  {
+   "stockId": "11944717",
+   "printId": "yugioh_yap1-en001",
+   "fmIds": [
+    1
+   ],
+   "nameEn": "Blue-Eyes White Dragon",
+   "namePt": "Dragão Branco de Olhos Azuis",
+   "setCode": "YAP1",
+   "setName": "Anniversary Pack",
+   "rarity": "Common",
+   "condition": "SP - Pouco jogada",
+   "language": "Inglês",
+   "printing": "Limited",
+   "price": 1999.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/42187/dragao-branco-de-olhos-azuis",
+   "image": ""
+  },
+  {
+   "stockId": "7049971",
+   "printId": "yugioh_blmm-en001",
+   "fmIds": [
+    1
+   ],
+   "nameEn": "Blue-Eyes White Dragon",
+   "namePt": "Dragão Branco de Olhos Azuis",
+   "setCode": "BLMM",
+   "setName": "Batalha das Lendas: Revolta dos Monstros",
+   "rarity": "Starlight Rare",
+   "condition": "NM - Quase nova",
+   "language": "Inglês",
+   "printing": "1st",
+   "price": 1400,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/280938/dragao-branco-de-olhos-azuis",
+   "image": ""
+  },
+  {
+   "stockId": "7857842",
+   "printId": "yugioh_op28-en001",
+   "fmIds": [
+    1
+   ],
+   "nameEn": "Blue-Eyes White Dragon",
+   "namePt": "Dragão Branco de Olhos Azuis",
+   "setCode": "OP28",
+   "setName": "OTS Tournament Pack 28",
+   "rarity": "Ultimate Rare",
+   "condition": "SP - Pouco jogada",
+   "language": "Inglês",
+   "printing": "1st",
+   "price": 1400,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/281749/dragao-branco-de-olhos-azuis",
+   "image": ""
+  },
+  {
+   "stockId": "5095262",
+   "printId": "yugioh_tp7-en001",
+   "fmIds": [
+    256
+   ],
+   "nameEn": "D.D. Warrior",
+   "namePt": "Guerreiro de Outra Dimensão",
+   "setCode": "TP7",
+   "setName": "Tournament Pack 7",
+   "rarity": "Ultra Rare",
+   "condition": "DM - Danificada",
+   "language": "Inglês",
+   "printing": "",
+   "price": 900,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/62489/guerreiro-de-outra-dimensao",
+   "image": ""
+  },
+  {
+   "stockId": "10939687",
+   "printId": "yugioh_lob-en070",
+   "fmIds": [
+    82
+   ],
+   "nameEn": "Red-Eyes B. Dragon",
+   "namePt": "Dragão Negro de Olhos Vermelhos",
+   "setCode": "LOB",
+   "setName": "A Lenda do Dragão Branco de Olhos Azuis",
+   "rarity": "Ultra Rare",
+   "condition": "SP - Pouco jogada",
+   "language": "Inglês",
+   "printing": "",
+   "price": 489.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/52740/dragao-negro-de-olhos-vermelhos",
+   "image": ""
+  },
+  {
+   "stockId": "12594529",
+   "printId": "yugioh_mp24-en001",
+   "fmIds": [
+    1
+   ],
+   "nameEn": "Blue-Eyes White Dragon",
+   "namePt": "Dragão Branco de Olhos Azuis",
+   "setCode": "MP24",
+   "setName": "25th Anniversary Tin: Dueling Mirrors",
+   "rarity": "Quarter Century Secret Rare",
+   "condition": "NM - Quase nova",
+   "language": "Inglês",
+   "printing": "1st",
+   "price": 449.9,
+   "quantity": 1,
+   "url": "https://mypcards.com/LojaDemo/yugioh/produto/249194/dragao-branco-de-olhos-azuis",
+   "image": ""
+  }
+ ],
+ "failed": []
+}
