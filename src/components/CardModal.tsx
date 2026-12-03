@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { POOL_LABEL, binderSlot, dropsByCard, duelistById, imageUrl, isMonster, type Card } from "../data";
+import { POOL_LABEL, binderSlot, pt, dropsByCard, duelistById, imageUrl, isMonster, type Card } from "../data";
 import type { AppActions } from "../useAppState";
 import { useConfirm } from "./ConfirmDialog";
 
@@ -34,6 +34,7 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
           <h2>{card.name}</h2>
           {card.tcgName && card.tcgName !== card.name && <div className="tcg">TCG: {card.tcgName}</div>}
           {!card.tcgName && <div className="tcg warn">Sem correspondência no TCG</div>}
+          {card.namePt && <div className="tcg">PT: {card.namePt}</div>}
 
           <div className="binder">
             <div className="binder-grid" aria-hidden>
@@ -51,11 +52,11 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
 
           <dl className="stats">
             <dt>Tipo</dt>
-            <dd>{card.type}</dd>
+            <dd>{pt(card.type)}</dd>
             {isMonster(card) && (
               <>
                 <dt>Atributo</dt>
-                <dd>{card.attribute}</dd>
+                <dd>{pt(card.attribute)}</dd>
                 <dt>Nível</dt>
                 <dd>{card.level}</dd>
                 <dt>ATK / DEF</dt>
@@ -64,7 +65,7 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
                 </dd>
                 <dt>Guardian Stars</dt>
                 <dd>
-                  {card.gs1} / {card.gs2}
+                  {pt(card.gs1)} / {pt(card.gs2)}
                 </dd>
               </>
             )}

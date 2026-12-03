@@ -27,4 +27,6 @@ export type ScanResult = {
   store: string;
   scannedAt: string;
   listings: MypListing[];
+  /** Buscas que falharam mesmo após as tentativas. */
+  failed?: string[];
 };

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, BINDER_SLOTS, binderSlot, cards, dropsByCard, duelists, imageUrl, isMonster, kindOf,
+  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_SLOTS, binderSlot, cards, dropsByCard, duelists, imageUrl, isMonster, kindOf,
   type Card,
 } from "../data";
 import type { AppActions } from "../useAppState";
@@ -114,7 +114,7 @@ export function CollectionView({ app }: { app: AppActions }) {
         const hit =
           qNum !== null
             ? c.id === qNum
-            : c.name.toLowerCase().includes(q) || (c.tcgName ?? "").toLowerCase().includes(q);
+            : matchesName(c, q);
         if (!hit) return false;
       }
       if (f.kind && kindOf(c) !== f.kind) return false;
@@ -149,7 +149,7 @@ export function CollectionView({ app }: { app: AppActions }) {
     const q = text.trim().toLowerCase();
     if (!q) return [];
     if (/^\d+$/.test(q)) return filtered.filter((c) => c.id === Number(q));
-    return filtered.filter((c) => c.name.toLowerCase().includes(q) || c.tcgName?.toLowerCase().includes(q));
+    return filtered.filter((c) => matchesName(c, q));
   };
   const jumpQ = useDebounced(jump, 250);
   const jumpMatches = matchesFor(jumpQ);
@@ -212,7 +212,7 @@ export function CollectionView({ app }: { app: AppActions }) {
       <aside className="filters">
         <input
           className="search"
-          placeholder="Nome ou nº da carta…"
+          placeholder="Nome (FM, TCG ou PT) ou nº…"
           value={f.q}
           onChange={(e) => set("q", e.target.value)}
           autoFocus
@@ -238,7 +238,9 @@ export function CollectionView({ app }: { app: AppActions }) {
           <select value={f.kind} onChange={(e) => set("kind", e.target.value)}>
             <option value="">Todas</option>
             {KINDS.map((k) => (
-              <option key={k}>{k}</option>
+              <option key={k} value={k}>
+                {pt(k)}
+              </option>
             ))}
           </select>
         </label>
@@ -246,8 +248,10 @@ export function CollectionView({ app }: { app: AppActions }) {
           Tipo de monstro
           <select value={f.type} onChange={(e) => set("type", e.target.value)}>
             <option value="">Todos</option>
-            {MONSTER_TYPES.map((t) => (
-              <option key={t}>{t}</option>
+            {[...MONSTER_TYPES].sort(byPt).map((t) => (
+              <option key={t} value={t}>
+                {pt(t)}
+              </option>
             ))}
           </select>
         </label>
@@ -256,8 +260,10 @@ export function CollectionView({ app }: { app: AppActions }) {
             Atributo
             <select value={f.attribute} onChange={(e) => set("attribute", e.target.value)}>
               <option value="">Todos</option>
-              {ATTRIBUTES.map((t) => (
-                <option key={t}>{t}</option>
+              {[...ATTRIBUTES].sort(byPt).map((t) => (
+                <option key={t} value={t}>
+                  {pt(t)}
+                </option>
               ))}
             </select>
           </label>
@@ -265,8 +271,10 @@ export function CollectionView({ app }: { app: AppActions }) {
             Guardian Star
             <select value={f.star} onChange={(e) => set("star", e.target.value)}>
               <option value="">Todas</option>
-              {GUARDIAN_STARS.map((t) => (
-                <option key={t}>{t}</option>
+              {[...GUARDIAN_STARS].sort(byPt).map((t) => (
+                <option key={t} value={t}>
+                  {pt(t)}
+                </option>
               ))}
             </select>
           </label>

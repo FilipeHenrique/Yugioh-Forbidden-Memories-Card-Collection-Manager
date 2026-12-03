@@ -105,6 +105,23 @@ async function tcgNames(): Promise<{ byPassword: Map<string, string>; byName: Ma
   return { byPassword, byName };
 }
 
+/** Nomes oficiais em português (impressões PT do TCG), por password e por nome em inglês. */
+async function ptNames(): Promise<{ byPassword: Map<string, string>; byEnName: Map<string, string> }> {
+  const res = await fetch("https://db.ygoprodeck.com/api/v7/cardinfo.php?language=pt");
+  if (!res.ok) throw new Error(`YGOPRODeck (pt) ${res.status}`);
+  const json = (await res.json()) as {
+    data: { id: number; name: string; name_en?: string; card_images?: { id: number }[] }[];
+  };
+  const byPassword = new Map<string, string>();
+  const byEnName = new Map<string, string>();
+  for (const c of json.data) {
+    byPassword.set(String(c.id).padStart(8, "0"), c.name);
+    for (const img of c.card_images ?? []) byPassword.set(String(img.id).padStart(8, "0"), c.name);
+    if (c.name_en) byEnName.set(normName(c.name_en), c.name);
+  }
+  return { byPassword, byEnName };
+}
+
 async function main() {
   console.log("Procurando chunk de dados...");
   const src = await findDataChunk();
@@ -115,6 +132,7 @@ async function main() {
 
   console.log("Cruzando com YGOPRODeck...");
   const names = await tcgNames();
+  const pt = await ptNames();
 
   const out = {
     source: BASE,
@@ -123,10 +141,12 @@ async function main() {
     cards: cards.map((c) => {
       const pw = c.Password ? String(c.Password).padStart(8, "0") : "";
       const tcgName = (pw && names.byPassword.get(pw)) || names.byName.get(normName(c.CardName)) || null;
+      const namePt = (pw && pt.byPassword.get(pw)) || (tcgName && pt.byEnName.get(normName(tcgName))) || null;
       return {
         id: c.CardId,
         name: c.CardName,
         tcgName,
+        namePt,
         description: c.Description?.replace(/\s+/g, " ").trim() ?? "",
         type: c.Type,
         attribute: c.Attribute ?? null,
@@ -146,6 +166,7 @@ async function main() {
   };
   const missing = out.cards.filter((c) => !c.tcgName).length;
   console.log(`${out.cards.length - missing} com nome TCG, ${missing} sem correspondência`);
+  console.log(`${out.cards.filter((c) => c.namePt).length} com nome em português`);
 
   await mkdir(path.dirname(OUT_JSON), { recursive: true });
   await writeFile(OUT_JSON, JSON.stringify(out));

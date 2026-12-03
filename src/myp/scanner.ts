@@ -103,25 +103,90 @@ function mypScanner(input: ScannerInput, matcher: ArtMatcher) {
     });
   };
 
+  // Ritmo adaptativo: sobe quando a MYP responde 429 e desce devagar quando volta ao normal.
+  let delay = input.delayMs;
+  const MAX_DELAY = 8000;
+  let throttles = 0;
+  const failed: string[] = [];
+  let progress = { i: 0, q: "" };
+
+  const showProgress = (extra = "") => {
+    const { i, q } = progress;
+    const n = input.queries.length;
+    render(
+      `<div>Buscando ${i + 1}/${n}: <i>${esc(q)}</i></div>` +
+        `<div style="margin-top:6px;height:6px;background:#2a2e38;border-radius:3px"><div style="height:100%;width:${((i / n) * 100).toFixed(1)}%;background:#c9a227;border-radius:3px"></div></div>` +
+        `<div style="margin-top:6px;color:#9aa">${found.size} anúncios encontrados · intervalo ${(delay / 1000).toFixed(1)}s` +
+        `${throttles ? ` · ${throttles} pausas por excesso de requisições` : ""}${failed.length ? ` · ${failed.length} com erro` : ""}</div>` +
+        extra,
+    );
+  };
+
+  /** Espera `ms` mostrando a contagem regressiva; retorna cedo se cancelar. */
+  const waitWithCountdown = async (ms: number, why: string) => {
+    const end = Date.now() + ms;
+    while (!cancelled && Date.now() < end) {
+      const left = Math.ceil((end - Date.now()) / 1000);
+      showProgress(`<div style="margin-top:8px;padding:8px;border-radius:6px;background:#3a2a10;color:#f0c674">${why} Tentando de novo em <b>${left}s</b>…</div>`);
+      await sleep(Math.min(1000, end - Date.now()));
+    }
+  };
+
+  /**
+   * Busca uma página. Em 429/503 (excesso de requisições) espera e repete A MESMA página
+   * até passar — nunca pula carta por isso. Outros erros: até 4 tentativas.
+   * Retorna null só se desistiu (erro persistente ou cancelado).
+   */
+  const fetchPage = async (url: string): Promise<Listing[] | null> => {
+    let backoff = 15000;
+    let errors = 0;
+    while (!cancelled) {
+      let status = 0;
+      try {
+        const res = await fetch(url, { credentials: "include" });
+        status = res.status;
+        if (res.ok) {
+          const html = await res.text();
+          // às vezes o limite vem como página 200 de desafio/bloqueio, sem a lista
+          if (!html.includes("produtos-lista-principal") && /too many requests|cf-challenge|attention required/i.test(html))
+            status = 429;
+          else {
+            delay = Math.max(input.delayMs, delay * 0.95); // volta ao normal aos poucos
+            return parsePage(html);
+          }
+        }
+      } catch (e) {
+        console.warn("[FM] erro de rede em", url, e);
+      }
+      if (status === 429 || status === 503) {
+        throttles++;
+        delay = Math.min(MAX_DELAY, Math.max(delay * 1.5, 1500));
+        await waitWithCountdown(backoff, "A MYP pediu para ir mais devagar (muitas requisições).");
+        backoff = Math.min(backoff * 2, 5 * 60 * 1000);
+        continue;
+      }
+      if (++errors >= 4) {
+        console.warn("[FM] desisti de", url, "status", status);
+        return null;
+      }
+      await waitWithCountdown(5000 * errors, `Erro ${status || "de rede"}.`);
+    }
+    return null;
+  };
+
   const run = async () => {
-    const { queries, delayMs, maxPages } = input;
+    const { queries, maxPages } = input;
     for (let i = 0; i < queries.length && !cancelled; i++) {
       const { q, fmIds } = queries[i];
-      render(
-        `<div>Buscando ${i + 1}/${queries.length}: <i>${esc(q)}</i></div>` +
-          `<div style="margin-top:6px;height:6px;background:#2a2e38;border-radius:3px"><div style="height:100%;width:${((i / queries.length) * 100).toFixed(1)}%;background:#c9a227;border-radius:3px"></div></div>` +
-          `<div style="margin-top:6px;color:#9aa">${found.size} anúncios encontrados</div>`,
-      );
+      progress = { i, q };
+      showProgress();
       const seen = new Set<string>();
       for (let page = 1; page <= maxPages && !cancelled; page++) {
         const url = `/${store}/yugioh?PastaSearch%5Bquery%5D=${encodeURIComponent(q)}${page > 1 ? `&page=${page}` : ""}`;
-        let items: Listing[] = [];
-        try {
-          const res = await fetch(url, { credentials: "include" });
-          if (!res.ok) throw new Error(String(res.status));
-          items = parsePage(await res.text());
-        } catch (e) {
-          console.warn("[FM] falha em", url, e);
+        const items = await fetchPage(url);
+        if (items == null) {
+          if (!cancelled) failed.push(q);
+          break;
         }
         const fresh = items.filter((it) => it.stockId && !seen.has(it.stockId));
         fresh.forEach((it) => seen.add(it.stockId));
@@ -131,7 +196,7 @@ function mypScanner(input: ScannerInput, matcher: ArtMatcher) {
           if (prev) prev.fmIds = [...new Set([...prev.fmIds, ...fmIds])];
           else found.set(it.stockId, { ...it, fmIds: [...fmIds] });
         }
-        await sleep(delayMs);
+        await sleep(delay);
         if (fresh.length < 20) break; // última página da busca
       }
     }
@@ -141,6 +206,7 @@ function mypScanner(input: ScannerInput, matcher: ArtMatcher) {
       store,
       scannedAt: new Date().toISOString(),
       listings: [...found.values()],
+      failed,
     };
     (window as unknown as { __fmScan: unknown }).__fmScan = result;
     const json = JSON.stringify(result);
@@ -192,6 +258,9 @@ function mypScanner(input: ScannerInput, matcher: ArtMatcher) {
       `<div>${cancelled ? "Interrompido. " : "Pronto! "}<b>${best.size}</b> cartas que faltam atendem aos filtros ` +
         `(${esc(filterDesc)}), total <b>R$ ${total.toFixed(2)}</b>.</div>` +
         `<div style="color:#9aa;margin-top:4px">${result.listings.length} anúncios coletados no total — no app dá pra mudar os filtros sem escanear de novo.</div>` +
+        (failed.length
+          ? `<div style="margin-top:6px;color:#f0a0a0">Não consegui buscar ${failed.length} carta(s) por erro persistente: ${failed.map(esc).join(", ")}. Rode de novo mais tarde só com elas (marque como ★ Quero).</div>`
+          : "") +
         `<button id="fm-scan-copy" style="margin:10px 0;width:100%;padding:8px;background:#c9a227;color:#111;border:0;border-radius:6px;font-weight:600;cursor:pointer">Copiar resultado (JSON)</button>` +
         `<div style="color:#9aa;margin-bottom:6px">Cole no app em <b>Crawler MYP → Importar</b>.</div>` +
         `<ul style="padding-left:16px;margin:0">${rows}</ul>`,
@@ -222,7 +291,7 @@ export function buildScannerScript(
     prefs,
     rarityRanks: RARITY_RANKS,
     art: { cards: Object.fromEntries(Object.entries(art.cards).filter(([id]) => wanted.has(Number(id)))) },
-    delayMs: opts?.delayMs ?? 700,
+    delayMs: opts?.delayMs ?? 1000,
     maxPages: opts?.maxPages ?? 3,
   };
   return `(${mypScanner.toString()})(${JSON.stringify(input)}, (${createArtMatcher.toString()})());`;

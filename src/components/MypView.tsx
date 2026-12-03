@@ -48,6 +48,30 @@ export function MypView({ app }: { app: AppActions }) {
     return [...byName].map(([q, fmIds]) => ({ q, fmIds }));
   }, [collection, wishlist, scope]);
 
+  // Lista "1 Nome" de tudo que falta, para o "comprar por lista" da MYP (busca em todas as lojas).
+  const [listScope, setListScope] = useState<Scope>("missing");
+  const [listCopied, setListCopied] = useState(false);
+  const buyList = useMemo(() => {
+    const wish = new Set(wishlist);
+    const target = cards.filter((c) => !collection[c.id] && (listScope === "missing" || wish.has(c.id)));
+    const qty = new Map<string, number>();
+    for (const c of target) if (c.tcgName) qty.set(c.tcgName, (qty.get(c.tcgName) ?? 0) + 1);
+    return {
+      text: [...qty].map(([name, n]) => `${n} ${name}`).join("\n"),
+      lines: qty.size,
+      fmOnly: target.filter((c) => !c.tcgName).length,
+    };
+  }, [collection, wishlist, listScope]);
+  const copyBuyList = async () => {
+    try {
+      await navigator.clipboard.writeText(buyList.text);
+      setListCopied(true);
+      setTimeout(() => setListCopied(false), 2500);
+    } catch {
+      prompt("Copie a lista abaixo:", buyList.text);
+    }
+  };
+
   const copyScript = async () => {
     await navigator.clipboard.writeText(buildScannerScript(queries, prefs, artPrints));
     setCopied(true);
@@ -67,11 +91,40 @@ export function MypView({ app }: { app: AppActions }) {
     }
   };
 
-  const minutes = Math.ceil((queries.length * 1.1) / 60);
+  // ~1 s de intervalo + tempo da requisição por busca (scanner.ts); pausas por 429 somam mais.
+  const minutes = Math.ceil((queries.length * 1.6) / 60);
   const scan = scans.find((s) => s.store === activeStore) ?? scans[0];
 
   return (
     <div className="myp">
+      <div className="myp-side">
+      <section className="panel buy-list">
+        <h2>Lista para "comprar por lista"</h2>
+        <p className="hint">
+          Sem crawler: copia o que falta no formato da MYP (<code>1 Dark Magician</code>, uma carta por linha) para
+          colar no "comprar por lista", que procura em todas as lojas.
+        </p>
+        <div className="seg">
+          <button className={listScope === "missing" ? "active" : ""} onClick={() => setListScope("missing")}>
+            Todas que faltam
+          </button>
+          <button className={listScope === "wish" ? "active" : ""} onClick={() => setListScope("wish")}>
+            Só as ★ Quero
+          </button>
+        </div>
+        <p>
+          <b>{buyList.lines}</b> cartas na lista
+          {buyList.fmOnly > 0 && <span className="hint"> · {buyList.fmOnly} só existem no FM e ficam de fora</span>}
+        </p>
+        <button className="primary" onClick={copyBuyList} disabled={!buyList.lines}>
+          {listCopied ? `✓ Copiado (${buyList.lines} cartas)` : "Copiar lista do que falta"}
+        </button>
+        <p className="hint">
+          Atenção: essa busca é só pelo nome, então pode trazer arte alternativa. O crawler abaixo filtra pela arte do
+          FM.
+        </p>
+      </section>
+
       <section className="panel">
         <h2>1. Preferências</h2>
         <PrefsEditor prefs={prefs} onChange={app.setMypPrefs} />
@@ -87,7 +140,7 @@ export function MypView({ app }: { app: AppActions }) {
         </div>
         <p>
           <b>{queries.length}</b> buscas · ~{minutes} min (uma busca por vez, com intervalo, pra não sobrecarregar a
-          loja).
+          loja). Se a MYP pedir para ir mais devagar, o script pausa e repete a busca, então pode levar mais.
         </p>
         <button className="primary" onClick={copyScript} disabled={!queries.length}>
           {copied ? "Copiado ✓" : "Copiar script"}
@@ -117,6 +170,7 @@ export function MypView({ app }: { app: AppActions }) {
           Importar
         </button>
       </section>
+      </div>
 
       <section className="scan-results">
         {scans.length > 0 && (
@@ -376,7 +430,9 @@ function ScanTable({
 
       {pickedList.length > 0 && (
         <div className="cart-bar">
-          <b>{pickedList.length}</b> selecionadas · <b>{brl(pickedTotal)}</b>
+          <span className="cart-total">
+            <b>{pickedList.length}</b> selecionadas · <b>{brl(pickedTotal)}</b>
+          </span>
           <button className="primary" onClick={copyMypList} title='Uma carta por linha: "1 Dark Magician"'>
             {copied === "myp" ? `✓ Copiado (${pickedList.length} cartas)` : "Copiar lista (formato MYP)"}
           </button>

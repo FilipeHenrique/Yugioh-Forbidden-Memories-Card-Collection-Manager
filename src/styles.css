@@ -622,6 +622,19 @@ label.check {
   padding: 8px 12px;
   margin-bottom: 12px;
 }
+.cart-total {
+  white-space: nowrap;
+}
+.cart-bar button {
+  flex: none;
+  width: auto;
+  white-space: nowrap;
+}
+.cart-bar .hint {
+  flex: 1;
+  min-width: 160px;
+  font-size: 12px;
+}
 
 .listings {
   width: 100%;
@@ -1124,4 +1137,22 @@ button.danger:hover {
 .confirm-table th {
   color: var(--text);
   font-weight: 600;
+}
+
+/* coluna da esquerda do Crawler: lista para "comprar por lista" + passos do crawler */
+.myp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-self: start;
+  min-width: 0;
+}
+.myp-side .panel {
+  position: static;
+}
+.buy-list {
+  border-color: var(--gold);
+}
+.buy-list h2 {
+  margin-top: 0;
 }

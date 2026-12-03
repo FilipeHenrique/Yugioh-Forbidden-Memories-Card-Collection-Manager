@@ -6,6 +6,8 @@ export type Card = {
   id: number;
   name: string;
   tcgName: string | null;
+  /** Nome oficial em português (impressões PT do TCG), quando existe. */
+  namePt: string | null;
   description: string;
   type: string;
   attribute: string | null;
@@ -57,6 +59,33 @@ export const POOL_LABEL: Record<string, string> = {
   SATec: "S/A TEC",
   BCD: "B/C/D",
   Deck: "Deck",
+};
+
+/** Rótulos em português (termos oficiais do TCG em PT-BR). Os valores internos continuam em inglês. */
+const PT_LABELS: Record<string, string> = {
+  // categorias
+  Monstro: "Monstro", Magic: "Magia", Equip: "Equipamento", Ritual: "Ritual", Trap: "Armadilha",
+  // tipos de monstro
+  Aqua: "Aqua", Beast: "Besta", "Beast-Warrior": "Besta-Guerreira", Dinosaur: "Dinossauro", Dragon: "Dragão",
+  Fairy: "Fada", Fiend: "Demônio", Fish: "Peixe", Insect: "Inseto", Machine: "Máquina", Plant: "Planta",
+  Pyro: "Piro", Reptile: "Réptil", Rock: "Rocha", "Sea Serpent": "Serpente Marinha", Spellcaster: "Mago",
+  Thunder: "Trovão", Warrior: "Guerreiro", "Winged Beast": "Besta Alada", Zombie: "Zumbi",
+  // atributos
+  Dark: "Trevas", Earth: "Terra", Fire: "Fogo", Light: "Luz", Water: "Água", Wind: "Vento",
+  // guardian stars
+  Sun: "Sol", Moon: "Lua", Mercury: "Mercúrio", Venus: "Vênus", Mars: "Marte", Jupiter: "Júpiter",
+  Saturn: "Saturno", Uranus: "Urano", Neptune: "Netuno", Pluto: "Plutão",
+};
+export const pt = (v: string | null | undefined) => (v ? (PT_LABELS[v] ?? v) : "");
+/** Ordena valores pelo rótulo em português. */
+export const byPt = (a: string, b: string) => pt(a).localeCompare(pt(b), "pt-BR");
+
+/** Texto para busca: minúsculo e sem acento ("Dragão" casa com "dragao"). */
+export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** A carta casa com a busca pelo nome do FM, do TCG ou em português. */
+export const matchesName = (c: Card, q: string) => {
+  const f = fold(q);
+  return [c.name, c.tcgName, c.namePt].some((n) => n && fold(n).includes(f));
 };
 
 export const imageUrl = (id: number) => `/cards/${id}.webp`;
