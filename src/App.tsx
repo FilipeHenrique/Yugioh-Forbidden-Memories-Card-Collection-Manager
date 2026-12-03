@@ -59,7 +59,8 @@ export function App() {
             Coleção
           </button>
           <button className={tab === "myp" ? "active" : ""} onClick={() => setTab("myp")}>
-            Crawler MYP
+            Comprar
+            {app.state.pendingScans.length > 0 && <span className="tab-dot" title="Scan aguardando resultado" />}
           </button>
         </nav>
         <div className="progress" title={`${owned} de ${cards.length} cartas`}>

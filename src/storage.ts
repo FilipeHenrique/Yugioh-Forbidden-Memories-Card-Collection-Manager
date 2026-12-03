@@ -4,6 +4,7 @@
  */
 import type { MypListing } from "./myp/types";
 import { defaultPrefs, type MypPrefs } from "./myp/prefs";
+import { DEFAULT_BINDER, type BinderLayout } from "./data";
 
 /** Quantidade de cópias de cada carta, por id do FM. Ausente = 0. */
 export type Collection = Record<number, number>;
@@ -22,7 +23,13 @@ export type AppState = {
   scans: MypScan[];
   /** Filtros/prioridade usados no scanner e nos resultados da MYP. */
   mypPrefs: MypPrefs;
+  /** Formato da página da pasta (padrão 3x3). */
+  binder: BinderLayout;
+  /** Lojas com script copiado e resultado ainda não colado. */
+  pendingScans: PendingScan[];
 };
+
+export type PendingScan = { store: string; startedAt: string; scope: "missing" | "wish" };
 
 export interface CollectionStore {
   load(): AppState;
@@ -37,7 +44,14 @@ export const emptyState = (): AppState => ({
   wishlist: [],
   scans: [],
   mypPrefs: defaultPrefs(),
+  binder: DEFAULT_BINDER,
+  pendingScans: [],
 });
+
+const validBinder = (b: unknown): b is BinderLayout => {
+  const l = b as BinderLayout | null;
+  return !!l && Number.isInteger(l.rows) && Number.isInteger(l.cols) && l.rows >= 1 && l.cols >= 1 && l.rows <= 6 && l.cols <= 6;
+};
 
 export function parseState(raw: unknown): AppState {
   const s = raw as Partial<AppState> | null;
@@ -48,6 +62,8 @@ export function parseState(raw: unknown): AppState {
     wishlist: Array.isArray(s.wishlist) ? s.wishlist : [],
     scans: Array.isArray(s.scans) ? s.scans : [],
     mypPrefs: { ...defaultPrefs(), ...(s.mypPrefs ?? {}) },
+    binder: validBinder(s.binder) ? s.binder : DEFAULT_BINDER,
+    pendingScans: Array.isArray(s.pendingScans) ? s.pendingScans.filter((p) => p && typeof p.store === "string") : [],
   };
 }
 

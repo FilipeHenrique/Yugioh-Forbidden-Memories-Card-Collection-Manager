@@ -8,7 +8,7 @@ Gerenciador de coleção para as **722 cartas do Yu-Gi-Oh! Forbidden Memories**.
 
 ### Coleção
 - As 722 cartas do FM com imagem, número, tipo, atributo, nível, ATK/DEF e guardian stars.
-- **Clique na carta** para marcar que você tem. As que faltam ficam em cinza, e a barra no topo mostra o progresso.
+- **Clique na carta** para marcar que você tem. As que faltam ficam em cinza, e a barra no topo mostra o progresso. Clique no **nome** para ver os detalhes.
 - Desmarcar pede confirmação, para um clique errado não apagar a carta.
 - **★ Quero** marca as cartas com prioridade de compra.
 - Quantidade de cópias por carta (o selo ×2 aparece na imagem).
@@ -18,16 +18,21 @@ Gerenciador de coleção para as **722 cartas do Yu-Gi-Oh! Forbidden Memories**.
 ![Confirmação ao desmarcar](docs/screenshots/confirm.webp)
 
 ### Pasta
-Cada carta mostra onde fica numa pasta de **3×3 por lado, frente e verso**, em ordem de número: a folha, a página e a casa. Na grade, isso aparece num selo compacto (`F3v · p5` mais um mini 3×3 com a casa marcada); no detalhe da carta, por extenso.
+Cada carta mostra onde fica na sua pasta (frente e verso, em ordem de número): a folha, a página e a casa. Na grade, isso aparece num selo compacto (`F3v · p5` mais um mini-grid com a casa marcada); no detalhe da carta, por extenso.
 
-A visualização **▤ Pasta** mostra a coleção como um fichário aberto: verso de uma folha à esquerda, frente da próxima à direita, com quantas cartas de cada página você já tem. Com filtros ativos, só aparecem as páginas com cartas filtradas, e as demais cartas da página ficam apagadas, para a posição continuar fiel.
+O formato da página é escolhido nos quadradinhos ao lado de Grade/Pasta: **4, 9, 12 ou 16 cartas por página** (o padrão é 3×3). A escolha fica salva com a coleção.
+
+A visualização **▤ Pasta** mostra a coleção como um fichário aberto, uma abertura por vez: verso de uma folha à esquerda, frente da próxima à direita, com quantas cartas de cada página você já tem.
+- Folheie com as setas ao lado das páginas ou <kbd>←</kbd> <kbd>→</kbd>; **«** volta ao início.
+- Embaixo, digite o número da página e <kbd>Enter</kbd> para ir direto.
+- Com filtros ativos, só aparecem as páginas com cartas filtradas, e as demais cartas da página ficam apagadas, para a posição continuar fiel.
 
 ![Visualização em pasta](docs/screenshots/binder.webp)
 
 ### Filtros e busca
 - **Filtros:** tenho / faltam / quero, categoria, tipo de monstro, atributo, guardian star, faixa de nível, ATK mínimo, **duelista que dropa a carta** e se a carta existe no TCG. Os rótulos estão em português (Dragão, Trevas, Sol...).
 - **Busca por nome** no FM, no TCG ou **em português** ("mago negro"), sem diferenciar acento, ou pelo número.
-- **Ir para carta:** um segundo campo que não filtra, só rola até a carta e a destaca. <kbd>↓</kbd>/<kbd>Enter</kbd> vão para a próxima, <kbd>↑</kbd>/<kbd>Shift+Enter</kbd> para a anterior, e <kbd>/</kbd> foca o campo.
+- **Ir para carta:** um segundo campo que não filtra, só leva até a carta e a destaca (na pasta, folheia direto até ela). <kbd>↓</kbd>/<kbd>Enter</kbd> vão para a próxima, <kbd>↑</kbd>/<kbd>Shift+Enter</kbd> para a anterior, e <kbd>/</kbd> foca o campo.
 - Ordena por nº, nome, ATK, DEF ou nível.
 
 ![Filtros: dragões que faltam, por ATK](docs/screenshots/filters.webp)
@@ -38,30 +43,31 @@ Atributos, password, descrição, nome oficial no TCG e em português, posição
 ![Detalhes da carta](docs/screenshots/card-detail.webp)
 
 ### Comprar na MYP
-A aba **Crawler MYP** tem dois caminhos:
+A aba **Comprar** tem dois modos.
 
-**Lista para "comprar por lista"** (todas as lojas). Copia o que falta, ou só as ★, no formato da MYP (`1 Dark Magician`, uma carta por linha), para colar no "comprar por lista". É rápido, mas a busca é só pelo nome e pode trazer arte alternativa.
+**Todas as lojas.** Gera a lista do que falta, ou só das ★, no formato do "comprar por lista" da MYP (`1 Dark Magician`, uma carta por linha). Como a MYP aceita até 100 cartas por vez, a lista vem em partes: copie a parte, cole na MYP, adicione ao carrinho e volte para a próxima (a próxima fica destacada e as já copiadas ficam verdes). É rápido, mas a busca da MYP é só pelo nome e pode trazer arte alternativa. As cartas que só existem no FM ficam de fora, e o app mostra quais são.
 
-**Crawler numa loja** (só a arte do FM). Procura numa loja específica cada carta que falta e mostra os anúncios já filtrados pelas suas preferências:
+![Todas as lojas](docs/screenshots/buy-all.webp)
 
-- **Estado aceito:** M, NM, SP, MP, HP, DM.
-- **Prioridade:** mais barato ou maior raridade (de Common até Starlight / Quarter Century).
-- **Preço máximo por carta.**
-- **Só a arte do FM:** anúncios com outra arte são descartados (veja [Artes](#artes)). Os confirmados mostram "✓ arte do FM", e os que não deu para confirmar mostram "⚠ arte não verificada" (há uma opção para escondê-los).
+**Uma loja.** Procura numa loja específica cada carta que falta e mostra só os anúncios com **a arte do FM** (veja [Artes](#artes)):
 
-A tabela de resultados ordena por qualquer coluna e mostra onde cada carta vai na pasta. Você escolhe os anúncios, vê o total e copia a seleção no formato da MYP ou com os links de cada anúncio. O crawler guarda todos os anúncios da loja, então mudar os filtros depois não exige escanear de novo.
+- **Filtros numa barra só:** estado aceito (M, NM, SP, MP, HP, DM), prioridade (mais barato ou maior raridade), preço máximo e "só arte confirmada". Mudar os filtros não exige escanear de novo.
+- **Tabela** ordenável por qualquer coluna, com o nome em português e onde a carta vai na pasta. "● arte do FM" é a impressão confirmada; "● arte não verificada", quando a carta tem várias artes e não deu para confirmar.
+- **Carrinho no rodapé:** selecione os anúncios (o checkbox do cabeçalho pega todos) e copie como lista da MYP ou com os links de cada anúncio.
+- Cada loja escaneada vira um chip no topo, com a idade do scan.
 
-![Crawler MYP](docs/screenshots/crawler.webp)
+![Uma loja](docs/screenshots/buy-store.webp)
 
-#### Como usar o crawler
-A MYP fica atrás do Cloudflare, e o navegador não deixa um site ler páginas de outro (CORS). Por isso a busca roda **dentro da aba da própria loja**, como se você estivesse navegando:
+#### Como escanear uma loja
+A MYP fica atrás do Cloudflare, e o navegador não deixa um site ler páginas de outro (CORS). Por isso a busca roda **dentro da aba da própria loja**, como se você estivesse navegando. O scan leva uns 15 minutos e não trava o app:
 
-1. Na aba **Crawler MYP**, ajuste as preferências e clique em **Copiar script**.
-2. Abra a loja (ex.: `https://mypcards.com/NomeDaLoja`) e o console (<kbd>F12</kbd> → Console), cole o script e aperte Enter. Se o Chrome pedir, digite `allow pasting` antes.
-3. O script faz uma busca por carta, uma de cada vez e com intervalo, e mostra um painel com o progresso. No fim, clique em **Copiar resultado**.
-4. Cole o JSON em **Importar resultado** no app.
+1. Em **Uma loja → Escanear loja**, digite o nome ou o link da loja e clique em **Copiar script**. A loja vira um chip "aguardando resultado".
+2. Abra a loja na MYP, aperte <kbd>F12</kbd> → Console, cole o script e Enter (se o Chrome pedir, digite `allow pasting` antes). Um painel mostra o progresso. Enquanto isso, use o app normalmente ou feche-o: o pendente fica salvo.
+3. No fim, clique em **Copiar resultado** no painel, volte ao app e clique em **Colar resultado**. O modal confere o que foi colado (anúncios, cartas, artes descartadas, erros) antes de importar.
 
-Se a MYP responder "too many requests", o script **não pula a carta**: pausa (15 s, depois 30 s, 1 min... até 5 min), repete a mesma busca e passa a ir mais devagar. Buscas que falham por outro motivo são repetidas algumas vezes e, se ainda assim falharem, aparecem listadas no fim.
+![Colar resultado](docs/screenshots/buy-paste.webp)
+
+Se a MYP responder "too many requests", o script **não pula a carta**: pausa (15 s, depois 30 s, 1 min... até 5 min), repete a mesma busca e passa a ir mais devagar. Buscas que falham por outro motivo são repetidas algumas vezes e, se ainda assim falharem, aparecem no fim e no resumo do modal.
 
 ## Rodando
 
@@ -136,8 +142,8 @@ src/
   data.ts                tipos, índices, rótulos em PT, posição na pasta, busca
   storage.ts             localStorage + cliente da API
   useAppState.ts         estado da coleção, ações e sincronização
-  components/            CollectionView (grade e pasta), CardModal, MypView,
-                         BackupMenu, ConfirmDialog
+  components/            CollectionView (grade e pasta), CardModal, MypView (comprar:
+                         todas as lojas / uma loja), BackupMenu, ConfirmDialog
   myp/
     scanner.ts           script que roda na página da loja da MYP
     prefs.ts             filtros de estado, ranking de raridade e ordenação

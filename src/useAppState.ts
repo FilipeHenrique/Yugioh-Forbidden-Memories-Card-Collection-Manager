@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { localStore, remoteStore, type AppState, type CollectionStore, type MypScan, type SyncStatus } from "./storage";
+import { localStore, remoteStore, type AppState, type CollectionStore, type MypScan, type PendingScan, type SyncStatus } from "./storage";
 import type { MypPrefs } from "./myp/prefs";
 
 export function useAppState(store: CollectionStore = localStore) {
@@ -65,7 +65,22 @@ export function useAppState(store: CollectionStore = localStore) {
   }, []);
 
   const addScan = useCallback((scan: MypScan) => {
-    setState((s) => ({ ...s, scans: [scan, ...s.scans.filter((x) => x.store !== scan.store)] }));
+    setState((s) => ({
+      ...s,
+      scans: [scan, ...s.scans.filter((x) => x.store.toLowerCase() !== scan.store.toLowerCase())],
+      pendingScans: s.pendingScans.filter((p) => p.store.toLowerCase() !== scan.store.toLowerCase()),
+    }));
+  }, []);
+
+  const startPending = useCallback((p: PendingScan) => {
+    setState((s) => ({
+      ...s,
+      pendingScans: [p, ...s.pendingScans.filter((x) => x.store.toLowerCase() !== p.store.toLowerCase())],
+    }));
+  }, []);
+
+  const cancelPending = useCallback((store: string) => {
+    setState((s) => ({ ...s, pendingScans: s.pendingScans.filter((x) => x.store !== store) }));
   }, []);
 
   const removeScan = useCallback((store: string) => {
@@ -76,7 +91,11 @@ export function useAppState(store: CollectionStore = localStore) {
     setState((s) => ({ ...s, mypPrefs: { ...s.mypPrefs, ...patch } }));
   }, []);
 
-  return { state, sync, setState, setQty, toggleOwned, toggleWish, addScan, removeScan, setMypPrefs };
+  const setBinder = useCallback((binder: AppState["binder"]) => {
+    setState((s) => ({ ...s, binder }));
+  }, []);
+
+  return { state, sync, setBinder, startPending, cancelPending, setState, setQty, toggleOwned, toggleWish, addScan, removeScan, setMypPrefs };
 }
 
 export type AppActions = ReturnType<typeof useAppState>;

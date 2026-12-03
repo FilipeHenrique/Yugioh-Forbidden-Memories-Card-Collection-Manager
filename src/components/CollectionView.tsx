@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_SLOTS, binderSlot, cards, dropsByCard, duelists, imageUrl, isMonster, kindOf,
+  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_PRESETS, binderLabel, binderSlot, binderSpreads, sameLayout, type BinderLayout, cards, dropsByCard, duelists, imageUrl, isMonster, kindOf,
   type Card,
 } from "../data";
 import type { AppActions } from "../useAppState";
@@ -36,10 +36,7 @@ const FILTERS_KEY = "fm-collection:filters";
 const VIEW_KEY = "fm-collection:view";
 type View = "grid" | "binder";
 
-/** Páginas como num fichário aberto: a 1ª sozinha à direita, depois verso | frente. */
-const TOTAL_PAGES = Math.ceil(cards.length / BINDER_SLOTS);
-const SPREADS: (number | null)[][] = [[null, 1]];
-for (let p = 2; p <= TOTAL_PAGES; p += 2) SPREADS.push([p, p + 1 <= TOTAL_PAGES ? p + 1 : null]);
+
 
 function loadFilters(): Filters {
   try {
@@ -157,7 +154,10 @@ export function CollectionView({ app }: { app: AppActions }) {
     setJumpIdx(idx);
     const c = matchesFor(text)[idx];
     if (!c) return;
-    document.getElementById(`tile-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // na pasta o salto é instantâneo (atravessar várias aberturas animando demora)
+    document
+      .getElementById(`tile-${c.id}`)
+      ?.scrollIntoView({ behavior: view === "binder" ? "instant" : "smooth", block: "center", inline: "center" });
     setFlashId(c.id);
   };
   // rola até o primeiro resultado depois que a digitação para
@@ -358,6 +358,7 @@ export function CollectionView({ app }: { app: AppActions }) {
               ▤ Pasta
             </button>
           </div>
+          {view === "binder" && <BinderFormatPicker value={app.state.binder} onChange={app.setBinder} />}
           <div className="jump">
             <input
               ref={jumpRef}
@@ -401,6 +402,7 @@ export function CollectionView({ app }: { app: AppActions }) {
             flashId={flashId}
             onToggle={clickTile}
             onInfo={setSelected}
+            layout={app.state.binder}
           />
         ) : (
         <div className="grid">
@@ -412,20 +414,19 @@ export function CollectionView({ app }: { app: AppActions }) {
                   <img src={imageUrl(c.id)} alt={c.name} loading="lazy" />
                   {qty > 1 && <span className="qty">×{qty}</span>}
                   {qty > 0 && <span className="owned-badge">✓</span>}
-                  <BinderTag id={c.id} />
+                  <BinderTag id={c.id} layout={app.state.binder} />
                 </button>
                 <div className="tile-foot">
                   <span className="num">#{String(c.id).padStart(3, "0")}</span>
-                  <span className="tile-name">{c.name}</span>
+                  <button className="tile-name" onClick={() => setSelected(c)} title="Ver detalhes">
+                    {c.name}
+                  </button>
                   <button
                     className={`star ${wishSet.has(c.id) ? "on" : ""}`}
                     onClick={() => app.toggleWish(c.id)}
                     title="Quero"
                   >
                     ★
-                  </button>
-                  <button className="info" onClick={() => setSelected(c)} title="Detalhes">
-                    ⓘ
                   </button>
                 </div>
               </div>
@@ -440,8 +441,8 @@ export function CollectionView({ app }: { app: AppActions }) {
   );
 }
 
-function BinderTag({ id }: { id: number }) {
-  const b = binderSlot(id);
+function BinderTag({ id, layout }: { id: number; layout: BinderLayout }) {
+  const b = binderSlot(id, layout);
   return (
     <span
       className="binder-tag"
@@ -449,8 +450,8 @@ function BinderTag({ id }: { id: number }) {
     >
       F{b.sheet}
       {b.side === "frente" ? "" : "v"} · p{b.page}
-      <span className="mini-grid" aria-hidden>
-        {Array.from({ length: 9 }, (_, i) => (
+      <span className="mini-grid" aria-hidden style={{ gridTemplateColumns: `repeat(${layout.cols}, 3px)` }}>
+        {Array.from({ length: layout.rows * layout.cols }, (_, i) => (
           <i key={i} className={i === b.slot ? "on" : ""} />
         ))}
       </span>
@@ -465,45 +466,179 @@ type BinderProps = {
   flashId: number | null;
   onToggle: (c: Card) => void;
   onInfo: (c: Card) => void;
+  layout: BinderLayout;
 };
 
 /** A pasta: sempre na ordem de número; o que não passa nos filtros fica apagado. */
-function BinderView({ filtered, collection, wishSet, flashId, onToggle, onInfo }: BinderProps) {
+function BinderView({ filtered, collection, wishSet, flashId, onToggle, onInfo, layout }: BinderProps) {
+  const per = layout.rows * layout.cols;
+  const allSpreads = useMemo(() => binderSpreads(layout), [layout]);
   const visible = useMemo(() => new Set(filtered.map((c) => c.id)), [filtered]);
   const filtering = filtered.length < cards.length;
   const pageCards = (page: number) =>
-    Array.from({ length: BINDER_SLOTS }, (_, i) => cards.find((c) => c.id === (page - 1) * BINDER_SLOTS + i + 1) ?? null);
+    Array.from({ length: per }, (_, i) => cards.find((c) => c.id === (page - 1) * per + i + 1) ?? null);
   const spreads = filtering
-    ? SPREADS.filter((sp) => sp.some((p) => p && pageCards(p).some((c) => c && visible.has(c.id))))
-    : SPREADS;
+    ? allSpreads.filter((sp) => sp.some((p) => p && pageCards(p).some((c) => c && visible.has(c.id))))
+    : allSpreads;
 
-  if (!spreads.length) return <div className="hint">Nenhuma carta com esses filtros.</div>;
+  // Navegação horizontal: uma abertura por vez, como folhear a pasta.
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [idx, setIdx] = useState(0);
+  const count = spreads.length;
+  /** `smooth` só nas setas (uma abertura); saltos (início, página) são instantâneos. */
+  const goSpread = (i: number, smooth = false) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const n = Math.max(0, Math.min(count - 1, i));
+    el.scrollTo({ left: n * el.clientWidth, behavior: smooth ? "smooth" : "instant" });
+  };
+  const onScroll = () => {
+    const el = trackRef.current;
+    if (el) setIdx(Math.round(el.scrollLeft / el.clientWidth));
+  };
+  useEffect(() => {
+    // filtros ou formato mudaram: volta ao começo
+    trackRef.current?.scrollTo({ left: 0 });
+    setIdx(0);
+  }, [count, layout]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) return;
+      if (e.key === "ArrowRight") goSpread(idx + 1, true);
+      else if (e.key === "ArrowLeft") goSpread(idx - 1, true);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  if (!count) return <div className="hint">Nenhuma carta com esses filtros.</div>;
+
+  // Largura que faz a abertura inteira caber na altura da janela (cartas ~0,69 de proporção).
+  const spreadMax = `min(980px, calc((100vh - 330px) * ${((2 * layout.cols) / (layout.rows * 1.45)).toFixed(3)} + 60px))`;
+
+  const at = Math.min(idx, count - 1);
+
+  const totalPages = Math.ceil(cards.length / per);
+  const goPage = (page: number) => {
+    const i = spreads.findIndex((sp) => sp.includes(page));
+    if (i >= 0) goSpread(i);
+    return i >= 0;
+  };
+  const curPages = spreads[at].filter((p): p is number => p != null);
 
   return (
-    <div className="binder-view">
-      {filtering && <div className="hint">Mostrando só as páginas com cartas filtradas; as demais cartas da página ficam apagadas.</div>}
-      {spreads.map((sp) => (
-        <div key={sp.join("-")} className="spread">
-          {sp.map((page, side) =>
-            page == null ? (
-              <div key={`blank-${side}`} className="bpage blank" />
-            ) : (
-              <BinderPage
-                key={page}
-                page={page}
-                slots={pageCards(page)}
-                {...{ visible, filtering, collection, wishSet, flashId, onToggle, onInfo }}
-              />
-            ),
-          )}
-        </div>
-      ))}
+    <div className="binder-wrap">
+    <div className="binder-view" style={{ maxWidth: `calc(${spreadMax} + 192px)` }}>
+      <button
+        className={`binder-arrow first ${at === 0 ? "hidden" : ""}`}
+        onClick={() => goSpread(0)}
+        aria-label="Voltar ao início da pasta"
+        title="Voltar ao início"
+        tabIndex={at === 0 ? -1 : 0}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M18 17l-5-5 5-5M11 17l-5-5 5-5" />
+        </svg>
+      </button>
+      <button
+        className={`binder-arrow left ${at === 0 ? "hidden" : ""}`}
+        onClick={() => goSpread(at - 1, true)}
+        aria-label="Abertura anterior"
+        tabIndex={at === 0 ? -1 : 0}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M15 18l-6-6 6-6" />
+        </svg>
+      </button>
+      <div className="binder-track" ref={trackRef} onScroll={onScroll}>
+        {spreads.map((sp) => (
+          <div key={sp.join("-")} className="binder-slide">
+            <div className="spread" style={{ maxWidth: spreadMax }}>
+              {sp.map((page, side) =>
+                page == null ? (
+                  <div key={`blank-${side}`} className="bpage blank" />
+                ) : (
+                  <BinderPage
+                    key={page}
+                    page={page}
+                    slots={pageCards(page)}
+                    {...{ visible, filtering, collection, wishSet, flashId, onToggle, onInfo, layout }}
+                  />
+                ),
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      <button
+        className={`binder-arrow right ${at >= count - 1 ? "hidden" : ""}`}
+        onClick={() => goSpread(at + 1, true)}
+        aria-label="Próxima abertura"
+        tabIndex={at >= count - 1 ? -1 : 0}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M9 18l6-6-6-6" />
+        </svg>
+      </button>
+      <span className="binder-arrow first hidden" aria-hidden="true" />
+    </div>
+      <PageJump
+        key={curPages.join("-")}
+        current={curPages}
+        total={totalPages}
+        onGo={goPage}
+      />
     </div>
   );
 }
 
+/** "Página [n] de N": o número atual é o próprio campo; digita outro e Enter. */
+function PageJump({ current, total, onGo }: { current: number[]; total: number; onGo: (page: number) => boolean }) {
+  const [text, setText] = useState(String(current[0]));
+  const [bad, setBad] = useState(false);
+  const submit = () => {
+    const n = Number(text);
+    const ok = Number.isInteger(n) && n >= 1 && n <= total && onGo(n);
+    setBad(!ok);
+  };
+  return (
+    <form
+      className="binder-goto"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <label>
+        {current.length === 2 ? "Páginas" : "Página"}
+        <input
+          className={bad ? "bad" : ""}
+          inputMode="numeric"
+          value={text}
+          onFocus={(e) => e.currentTarget.select()}
+          onBlur={() => {
+            setText(String(current[0]));
+            setBad(false);
+          }}
+          onChange={(e) => {
+            setText(e.target.value.replace(/[^0-9]/g, ""));
+            setBad(false);
+          }}
+          title="Digite a página e aperte Enter"
+          aria-label={`Ir para a página (1 a ${total})`}
+          aria-invalid={bad}
+        />
+        {current.length === 2 && <span className="goto-to">–{current[1]}</span>}
+        <span>de {total}</span>
+      </label>
+    </form>
+  );
+}
+
 function BinderPage({
-  page, slots, visible, filtering, collection, wishSet, flashId, onToggle, onInfo,
+  page, slots, visible, filtering, collection, wishSet, flashId, onToggle, layout,
 }: Omit<BinderProps, "filtered"> & { page: number; slots: (Card | null)[]; visible: Set<number>; filtering: boolean }) {
   const real = slots.filter(Boolean) as Card[];
   const owned = real.filter((c) => collection[c.id]).length;
@@ -518,7 +653,7 @@ function BinderPage({
           {owned}/{real.length}
         </span>
       </div>
-      <div className="bpage-grid">
+      <div className="bpage-grid" style={{ gridTemplateColumns: `repeat(${layout.cols}, 1fr)` }}>
         {slots.map((c, i) => {
           if (!c) return <div key={`empty-${i}`} className="bslot empty" />;
           const qty = collection[c.id] ?? 0;
@@ -536,13 +671,39 @@ function BinderPage({
               {qty > 0 && <span className="owned-badge">✓</span>}
               {qty > 1 && <span className="qty">×{qty}</span>}
               {wishSet.has(c.id) && <span className="bslot-wish">★</span>}
-              <button className="bslot-info" onClick={() => onInfo(c)} title="Detalhes">
-                ⓘ
-              </button>
             </div>
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/** Escolha do formato da página da pasta: um mini-grid por opção. */
+function BinderFormatPicker({ value, onChange }: { value: BinderLayout; onChange: (l: BinderLayout) => void }) {
+  return (
+    <div className="binder-format" role="radiogroup" aria-label="Formato da página da pasta">
+      <span>Pasta</span>
+      {BINDER_PRESETS.map((l) => {
+        const on = sameLayout(l, value);
+        return (
+          <button
+            key={`${l.rows}x${l.cols}`}
+            role="radio"
+            aria-checked={on}
+            className={on ? "on" : ""}
+            onClick={() => onChange(l)}
+            title={binderLabel(l)}
+          >
+            <span className="bf-grid" style={{ gridTemplateColumns: `repeat(${l.cols}, 1fr)` }} aria-hidden>
+              {Array.from({ length: l.rows * l.cols }, (_, k) => (
+                <i key={k} />
+              ))}
+            </span>
+            <span className="bf-count">{l.rows * l.cols}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

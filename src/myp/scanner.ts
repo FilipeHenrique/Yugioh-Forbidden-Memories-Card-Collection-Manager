@@ -262,7 +262,7 @@ function mypScanner(input: ScannerInput, matcher: ArtMatcher) {
           ? `<div style="margin-top:6px;color:#f0a0a0">Não consegui buscar ${failed.length} carta(s) por erro persistente: ${failed.map(esc).join(", ")}. Rode de novo mais tarde só com elas (marque como ★ Quero).</div>`
           : "") +
         `<button id="fm-scan-copy" style="margin:10px 0;width:100%;padding:8px;background:#c9a227;color:#111;border:0;border-radius:6px;font-weight:600;cursor:pointer">Copiar resultado (JSON)</button>` +
-        `<div style="color:#9aa;margin-bottom:6px">Cole no app em <b>Crawler MYP → Importar</b>.</div>` +
+        `<div style="color:#9aa;margin-bottom:6px">No app: <b>Comprar → Colar resultado</b>.</div>` +
         `<ul style="padding-left:16px;margin:0">${rows}</ul>`,
     );
     panel.querySelector("#fm-scan-copy")!.addEventListener("click", async (ev) => {

@@ -13,7 +13,8 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
     app.setQty(card.id, Math.max(0, qty - 1));
   };
   const drops = (dropsByCard.get(card.id) ?? []).slice().sort((a, b) => b.prob - a.prob);
-  const bs = binderSlot(card.id);
+  const layout = app.state.binder;
+  const bs = binderSlot(card.id, layout);
   const mypSearch = `https://mypcards.com/yugioh?ProdutoSearch%5Bquery%5D=${encodeURIComponent(card.tcgName ?? card.name)}`;
 
   useEffect(() => {
@@ -37,8 +38,8 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
           {card.namePt && <div className="tcg">PT: {card.namePt}</div>}
 
           <div className="binder">
-            <div className="binder-grid" aria-hidden>
-              {Array.from({ length: 9 }, (_, i) => (
+            <div className="binder-grid" aria-hidden style={{ gridTemplateColumns: `repeat(${layout.cols}, 12px)` }}>
+              {Array.from({ length: layout.rows * layout.cols }, (_, i) => (
                 <span key={i} className={i === bs.slot ? "here" : ""} />
               ))}
             </div>

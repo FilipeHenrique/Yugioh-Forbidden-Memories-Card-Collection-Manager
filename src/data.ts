@@ -90,26 +90,44 @@ export const matchesName = (c: Card, q: string) => {
 
 export const imageUrl = (id: number) => `/cards/${id}.webp`;
 
-/** Pasta de 3x3 por lado, frente e verso: 9 cartas por página, 18 por folha, em ordem de número. */
-export const BINDER_SLOTS = 9;
+/** Formato da página da pasta (bolsos por lado). Frente e verso; cartas em ordem de número. */
+export type BinderLayout = { rows: number; cols: number };
+export const DEFAULT_BINDER: BinderLayout = { rows: 3, cols: 3 };
+export const BINDER_PRESETS: BinderLayout[] = [
+  { rows: 2, cols: 2 },
+  { rows: 3, cols: 3 },
+  { rows: 4, cols: 3 },
+  { rows: 4, cols: 4 },
+];
+export const binderLabel = (l: BinderLayout) => `${l.rows * l.cols} por página (${l.cols}×${l.rows})`;
+export const sameLayout = (a: BinderLayout, b: BinderLayout) => a.rows === b.rows && a.cols === b.cols;
+
 export type BinderSlot = { page: number; sheet: number; side: "frente" | "verso"; row: number; col: number; slot: number };
-export function binderSlot(id: number): BinderSlot {
+export function binderSlot(id: number, layout: BinderLayout = DEFAULT_BINDER): BinderSlot {
+  const per = layout.rows * layout.cols;
   const i = id - 1;
-  const page = Math.floor(i / BINDER_SLOTS) + 1;
-  const slot = i % BINDER_SLOTS;
+  const page = Math.floor(i / per) + 1;
+  const slot = i % per;
   return {
     page,
     sheet: Math.ceil(page / 2),
     side: page % 2 ? "frente" : "verso",
-    row: Math.floor(slot / 3) + 1,
-    col: (slot % 3) + 1,
+    row: Math.floor(slot / layout.cols) + 1,
+    col: (slot % layout.cols) + 1,
     slot,
   };
 }
-export const binderShort = (id: number) => {
-  const b = binderSlot(id);
+export const binderShort = (id: number, layout: BinderLayout = DEFAULT_BINDER) => {
+  const b = binderSlot(id, layout);
   return `Folha ${b.sheet} (${b.side}) · Pág. ${b.page} · L${b.row} C${b.col}`;
 };
+/** Páginas como num fichário aberto: a 1ª sozinha à direita, depois pares verso | frente. */
+export function binderSpreads(layout: BinderLayout, total = cards.length): (number | null)[][] {
+  const pages = Math.ceil(total / (layout.rows * layout.cols));
+  const spreads: (number | null)[][] = [[null, 1]];
+  for (let p = 2; p <= pages; p += 2) spreads.push([p, p + 1 <= pages ? p + 1 : null]);
+  return spreads;
+}
 
 /**
  * Normaliza nome de carta para comparação entre FM, TCG e MYP. Mantém o que vem entre
