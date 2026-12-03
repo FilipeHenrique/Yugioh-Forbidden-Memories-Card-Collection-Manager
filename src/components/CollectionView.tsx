@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, binderSlot, cards, dropsByCard, duelists, imageUrl, isMonster, kindOf,
+  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, BINDER_SLOTS, binderSlot, cards, dropsByCard, duelists, imageUrl, isMonster, kindOf,
   type Card,
 } from "../data";
 import type { AppActions } from "../useAppState";
@@ -33,6 +33,13 @@ const DEFAULT_FILTERS: Filters = {
 };
 
 const FILTERS_KEY = "fm-collection:filters";
+const VIEW_KEY = "fm-collection:view";
+type View = "grid" | "binder";
+
+/** Páginas como num fichário aberto: a 1ª sozinha à direita, depois verso | frente. */
+const TOTAL_PAGES = Math.ceil(cards.length / BINDER_SLOTS);
+const SPREADS: (number | null)[][] = [[null, 1]];
+for (let p = 2; p <= TOTAL_PAGES; p += 2) SPREADS.push([p, p + 1 <= TOTAL_PAGES ? p + 1 : null]);
 
 function loadFilters(): Filters {
   try {
@@ -47,6 +54,19 @@ export function CollectionView({ app }: { app: AppActions }) {
   const [f, setF] = useState<Filters>(loadFilters);
   const [selected, setSelected] = useState<Card | null>(null);
   const confirm = useConfirm();
+  const [view, setViewState] = useState<View>(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === "binder" ? "binder" : "grid";
+    } catch {
+      return "grid";
+    }
+  });
+  const setView = (v: View) => {
+    setViewState(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {}
+  };
 
   const clickTile = async (c: Card) => {
     const qty = app.state.collection[c.id] ?? 0;
@@ -322,6 +342,14 @@ export function CollectionView({ app }: { app: AppActions }) {
           <span>
             {filtered.length} cartas · {ownedInView} tenho · {filtered.length - ownedInView} faltam
           </span>
+          <div className="seg view-toggle" role="group" aria-label="Visualização">
+            <button className={view === "grid" ? "active" : ""} onClick={() => setView("grid")} title="Grade, com filtros e ordenação">
+              ▦ Grade
+            </button>
+            <button className={view === "binder" ? "active" : ""} onClick={() => setView("binder")} title="Como na pasta: 3×3, frente e verso">
+              ▤ Pasta
+            </button>
+          </div>
           <div className="jump">
             <input
               ref={jumpRef}
@@ -357,6 +385,16 @@ export function CollectionView({ app }: { app: AppActions }) {
             )}
           </div>
         </div>
+        {view === "binder" ? (
+          <BinderView
+            filtered={filtered}
+            collection={collection}
+            wishSet={wishSet}
+            flashId={flashId}
+            onToggle={clickTile}
+            onInfo={setSelected}
+          />
+        ) : (
         <div className="grid">
           {filtered.map((c) => {
             const qty = collection[c.id] ?? 0;
@@ -386,6 +424,7 @@ export function CollectionView({ app }: { app: AppActions }) {
             );
           })}
         </div>
+        )}
       </section>
 
       {selected && <CardModal card={selected} app={app} onClose={() => setSelected(null)} />}
@@ -408,5 +447,94 @@ function BinderTag({ id }: { id: number }) {
         ))}
       </span>
     </span>
+  );
+}
+
+type BinderProps = {
+  filtered: Card[];
+  collection: Record<number, number>;
+  wishSet: Set<number>;
+  flashId: number | null;
+  onToggle: (c: Card) => void;
+  onInfo: (c: Card) => void;
+};
+
+/** A pasta: sempre na ordem de número; o que não passa nos filtros fica apagado. */
+function BinderView({ filtered, collection, wishSet, flashId, onToggle, onInfo }: BinderProps) {
+  const visible = useMemo(() => new Set(filtered.map((c) => c.id)), [filtered]);
+  const filtering = filtered.length < cards.length;
+  const pageCards = (page: number) =>
+    Array.from({ length: BINDER_SLOTS }, (_, i) => cards.find((c) => c.id === (page - 1) * BINDER_SLOTS + i + 1) ?? null);
+  const spreads = filtering
+    ? SPREADS.filter((sp) => sp.some((p) => p && pageCards(p).some((c) => c && visible.has(c.id))))
+    : SPREADS;
+
+  if (!spreads.length) return <div className="hint">Nenhuma carta com esses filtros.</div>;
+
+  return (
+    <div className="binder-view">
+      {filtering && <div className="hint">Mostrando só as páginas com cartas filtradas; as demais cartas da página ficam apagadas.</div>}
+      {spreads.map((sp) => (
+        <div key={sp.join("-")} className="spread">
+          {sp.map((page, side) =>
+            page == null ? (
+              <div key={`blank-${side}`} className="bpage blank" />
+            ) : (
+              <BinderPage
+                key={page}
+                page={page}
+                slots={pageCards(page)}
+                {...{ visible, filtering, collection, wishSet, flashId, onToggle, onInfo }}
+              />
+            ),
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BinderPage({
+  page, slots, visible, filtering, collection, wishSet, flashId, onToggle, onInfo,
+}: Omit<BinderProps, "filtered"> & { page: number; slots: (Card | null)[]; visible: Set<number>; filtering: boolean }) {
+  const real = slots.filter(Boolean) as Card[];
+  const owned = real.filter((c) => collection[c.id]).length;
+  return (
+    <div className="bpage">
+      <div className="bpage-head">
+        <b>Pág. {page}</b>
+        <span>
+          Folha {Math.ceil(page / 2)} · {page % 2 ? "frente" : "verso"}
+        </span>
+        <span className={`bpage-count ${owned === real.length ? "full" : ""}`}>
+          {owned}/{real.length}
+        </span>
+      </div>
+      <div className="bpage-grid">
+        {slots.map((c, i) => {
+          if (!c) return <div key={`empty-${i}`} className="bslot empty" />;
+          const qty = collection[c.id] ?? 0;
+          const dim = filtering && !visible.has(c.id);
+          return (
+            <div
+              key={c.id}
+              id={`tile-${c.id}`}
+              className={`bslot ${qty ? "owned" : ""} ${dim ? "dim" : ""} ${flashId === c.id ? "flash" : ""}`}
+            >
+              <button className="bslot-img" onClick={() => onToggle(c)} title={`#${String(c.id).padStart(3, "0")} ${c.name}`}>
+                <img src={imageUrl(c.id)} alt={c.name} loading="lazy" />
+              </button>
+              <span className="bslot-num">#{String(c.id).padStart(3, "0")}</span>
+              {qty > 0 && <span className="owned-badge">✓</span>}
+              {qty > 1 && <span className="qty">×{qty}</span>}
+              {wishSet.has(c.id) && <span className="bslot-wish">★</span>}
+              <button className="bslot-info" onClick={() => onInfo(c)} title="Detalhes">
+                ⓘ
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }

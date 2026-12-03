@@ -930,3 +930,198 @@ button.danger:hover {
     box-shadow: 0 0 0 3px transparent, 0 0 24px transparent;
   }
 }
+
+/* ---------- visualização em pasta ---------- */
+.view-toggle {
+  margin-left: auto;
+}
+.view-toggle {
+  flex: 0 0 auto;
+}
+.view-toggle button {
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  white-space: nowrap;
+}
+.binder-view {
+  display: flex;
+  flex-direction: column;
+  gap: 36px; /* espaço entre "aberturas" da pasta */
+}
+.spread {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px; /* a lombada */
+  max-width: 980px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 10px;
+  background: #0b0d11;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.bpage {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+}
+.spread > .bpage:first-child {
+  border-radius: 8px 3px 3px 8px;
+}
+.spread > .bpage:last-child {
+  border-radius: 3px 8px 8px 3px;
+}
+.bpage.blank {
+  background: repeating-linear-gradient(45deg, transparent 0 8px, rgba(255, 255, 255, 0.02) 8px 16px);
+}
+.bpage-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.bpage-head b {
+  color: var(--text);
+  font-size: 13px;
+}
+.bpage-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.bpage-count.full {
+  color: var(--green);
+}
+.bpage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.bslot {
+  position: relative;
+  aspect-ratio: 0.69;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #000;
+  outline: 1px solid rgba(255, 255, 255, 0.06);
+  transition: opacity 0.15s;
+}
+.bslot.empty {
+  background: transparent;
+  outline: 1px dashed var(--border);
+}
+.bslot.dim {
+  opacity: 0.25;
+}
+.bslot-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.bslot-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: grayscale(0.85) brightness(0.5);
+  transition: filter 0.15s;
+}
+.bslot.owned .bslot-img img,
+.bslot-img:hover img {
+  filter: none;
+}
+.bslot:not(.owned) .bslot-img:hover img {
+  filter: grayscale(0.3) brightness(0.85);
+}
+.bslot .owned-badge {
+  width: 18px;
+  height: 18px;
+  font-size: 11px;
+  top: 4px;
+  right: 4px;
+}
+.bslot .qty {
+  bottom: 4px;
+  right: 4px;
+  font-size: 11px;
+}
+.bslot-num {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  background: rgba(0, 0, 0, 0.75);
+  border-radius: 3px;
+  padding: 0 4px;
+  font-size: 10px;
+  color: #cfd2d8;
+  pointer-events: none;
+}
+.bslot-wish {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  color: var(--gold);
+  font-size: 13px;
+  text-shadow: 0 0 3px #000;
+  pointer-events: none;
+}
+.bslot-info {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.7);
+  border: 0;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  color: #fff;
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.bslot:hover .bslot-info,
+.bslot-info:focus-visible {
+  opacity: 1;
+}
+.bslot.flash {
+  outline: 3px solid var(--gold);
+  box-shadow: 0 0 24px var(--gold-soft);
+  animation: tile-flash 0.4s ease-in-out 3 alternate;
+}
+@media (max-width: 760px) {
+  .spread {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .bpage.blank {
+    display: none;
+  }
+}
+
+.confirm-msg p {
+  margin: 10px 0 0;
+}
+.confirm-table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.confirm-table th,
+.confirm-table td {
+  padding: 3px 14px 3px 0;
+  text-align: right;
+}
+.confirm-table th:first-child,
+.confirm-table td:first-child {
+  text-align: left;
+}
+.confirm-table th {
+  color: var(--text);
+  font-weight: 600;
+}

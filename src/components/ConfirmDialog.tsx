@@ -7,6 +7,10 @@ export type ConfirmOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  /** Só um botão (aviso), sem "Cancelar". */
+  alertOnly?: boolean;
+  /** Foco inicial no "Cancelar" (para Enter não confirmar sem querer). */
+  focusCancel?: boolean;
 };
 
 type Pending = ConfirmOptions & { resolve: (ok: boolean) => void };
@@ -42,9 +46,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
 function Dialog({ p, onClose }: { p: Pending; onClose: (ok: boolean) => void }) {
   const okRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    okRef.current?.focus();
+    (p.focusCancel ? cancelRef : okRef).current?.focus();
     // captura antes de outros modais (ex.: detalhe da carta) para o Esc fechar só este
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -54,7 +59,7 @@ function Dialog({ p, onClose }: { p: Pending; onClose: (ok: boolean) => void }) 
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  }, [onClose, p.focusCancel]);
 
   return (
     <div className="modal-backdrop confirm-backdrop" onClick={() => onClose(false)}>
@@ -64,11 +69,13 @@ function Dialog({ p, onClose }: { p: Pending; onClose: (ok: boolean) => void }) 
           <h3>{p.title}</h3>
           {p.message && <div className="confirm-msg">{p.message}</div>}
           <div className="confirm-actions">
-            <button className="ghost" onClick={() => onClose(false)}>
-              {p.cancelLabel ?? "Cancelar"}
-            </button>
+            {!p.alertOnly && (
+              <button ref={cancelRef} className="ghost" onClick={() => onClose(false)}>
+                {p.cancelLabel ?? "Cancelar"}
+              </button>
+            )}
             <button ref={okRef} className={p.danger ? "danger" : "primary"} onClick={() => onClose(true)}>
-              {p.confirmLabel ?? "Confirmar"}
+              {p.confirmLabel ?? (p.alertOnly ? "OK" : "Confirmar")}
             </button>
           </div>
         </div>
