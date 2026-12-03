@@ -1,0 +1,179 @@
+/**
+ * Baixa a base de cartas do Yu-Gi-Oh! Forbidden Memories de https://yugioh-fm-db.pages.dev
+ * e grava em src/data/fm-db.json. Com --images também baixa as imagens das cartas
+ * para public/cards/<id>.webp.
+ *
+ * O site é um app Angular que embute toda a base num bundle JS. Este script:
+ *   1. lê main-*.js para achar o chunk da rota /cards
+ *   2. percorre os imports até achar o chunk com `[{CardId:1,CardName:`
+ *   3. extrai os array literals (cartas, duelistas, pools de drop) e avalia num vm isolado
+ *   4. cruza o Password de cada carta com a API do YGOPRODeck para obter o nome oficial do TCG
+ *
+ * Uso: node scripts/fetch-fm-db.ts [--images] [--lang eu|na|fr|de|it|es]
+ */
+import { mkdir, writeFile, access } from "node:fs/promises";
+import vm from "node:vm";
+import path from "node:path";
+
+const BASE = "https://yugioh-fm-db.pages.dev/";
+const ROOT = path.resolve(import.meta.dirname, "..");
+const OUT_JSON = path.join(ROOT, "src/data/fm-db.json");
+const OUT_IMG = path.join(ROOT, "public/cards");
+
+const args = process.argv.slice(2);
+const withImages = args.includes("--images");
+const langIdx = args.indexOf("--lang");
+const lang = langIdx >= 0 && args[langIdx + 1] ? args[langIdx + 1] : "eu";
+
+async function get(url: string): Promise<string> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${res.status} ${url}`);
+  return res.text();
+}
+
+/** Acha o chunk que contém a base varrendo o grafo de imports a partir de main-*.js. */
+async function findDataChunk(): Promise<string> {
+  const html = await get(BASE + "cards");
+  const main = html.match(/src="(main-[A-Z0-9]+\.js)"/)?.[1];
+  if (!main) throw new Error("main-*.js não encontrado");
+  const seen = new Set<string>();
+  const queue = [main];
+  while (queue.length) {
+    const file = queue.shift()!;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const src = await get(BASE + file);
+    if (src.includes("[{CardId:1,CardName:")) return src;
+    for (const m of src.matchAll(/\.\/(chunk-[A-Z0-9]+\.js)/g)) queue.push(m[1]);
+  }
+  throw new Error("chunk com a base de cartas não encontrado");
+}
+
+/** Recorta o array literal que começa em `start` (que aponta para '['), respeitando strings. */
+function sliceArray(src: string, start: number): string {
+  let depth = 0;
+  for (let i = start; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      for (i++; i < src.length && src[i] !== ch; i++) if (src[i] === "\\") i++;
+      continue;
+    }
+    if (ch === "[" || ch === "{") depth++;
+    else if (ch === "]" || ch === "}") {
+      depth--;
+      if (depth === 0) return src.slice(start, i + 1);
+    }
+  }
+  throw new Error("array literal sem fechamento");
+}
+
+function extract<T>(src: string, marker: string): T[] {
+  const idx = src.indexOf(marker);
+  if (idx < 0) throw new Error(`marcador não encontrado: ${marker}`);
+  // Só literais: avaliado num contexto vazio e com timeout.
+  return vm.runInNewContext(sliceArray(src, idx), Object.create(null), { timeout: 2000 }) as T[];
+}
+
+type RawCard = {
+  CardId: number; CardName: string; Description: string;
+  GuardianStar1: string; GuardianStar2: string; Level: number; Type: string;
+  Attack: number; Defense: number; Attribute: string; Password: string; StarchipCost: number;
+};
+type RawDuelist = { DuelistId: number; Duelist: string; HandSize: number };
+type RawPool = { PoolId: number; Duelist?: number; DuelistId?: number; PoolType: string; CardId: number; CardProbability: number };
+
+/** Normaliza nome para comparação: "Meteor B. Dragon" ~ "meteorblackdragon". */
+export function normName(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/\bb\.\s*/g, "black ")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+async function tcgNames(): Promise<{ byPassword: Map<string, string>; byName: Map<string, string> }> {
+  // Base completa do YGOPRODeck, indexada por password (id) e por nome normalizado.
+  const res = await fetch("https://db.ygoprodeck.com/api/v7/cardinfo.php");
+  if (!res.ok) throw new Error(`YGOPRODeck ${res.status}`);
+  const json = (await res.json()) as { data: { id: number; name: string; card_images?: { id: number }[] }[] };
+  const byPassword = new Map<string, string>();
+  const byName = new Map<string, string>();
+  for (const c of json.data) {
+    byPassword.set(String(c.id).padStart(8, "0"), c.name);
+    for (const img of c.card_images ?? []) byPassword.set(String(img.id).padStart(8, "0"), c.name);
+    byName.set(normName(c.name), c.name);
+  }
+  return { byPassword, byName };
+}
+
+async function main() {
+  console.log("Procurando chunk de dados...");
+  const src = await findDataChunk();
+  const cards = extract<RawCard>(src, "[{CardId:1,CardName:");
+  const duelists = extract<RawDuelist>(src, "[{DuelistId:");
+  const pools = extract<RawPool>(src, "[{PoolId:");
+  console.log(`${cards.length} cartas, ${duelists.length} duelistas, ${pools.length} entradas de drop`);
+
+  console.log("Cruzando com YGOPRODeck...");
+  const names = await tcgNames();
+
+  const out = {
+    source: BASE,
+    fetchedAt: new Date().toISOString(),
+    lang,
+    cards: cards.map((c) => {
+      const pw = c.Password ? String(c.Password).padStart(8, "0") : "";
+      const tcgName = (pw && names.byPassword.get(pw)) || names.byName.get(normName(c.CardName)) || null;
+      return {
+        id: c.CardId,
+        name: c.CardName,
+        tcgName,
+        description: c.Description?.replace(/\s+/g, " ").trim() ?? "",
+        type: c.Type,
+        attribute: c.Attribute ?? null,
+        level: c.Level ?? null,
+        atk: c.Attack ?? null,
+        def: c.Defense ?? null,
+        gs1: c.GuardianStar1 ?? null,
+        gs2: c.GuardianStar2 ?? null,
+        password: c.Password ?? null,
+        starchips: c.StarchipCost ?? null,
+      };
+    }),
+    duelists: duelists.map((d) => ({ id: d.DuelistId, name: d.Duelist })),
+    drops: pools
+      .filter((p) => p.CardProbability > 0)
+      .map((p) => ({ duelist: p.DuelistId ?? p.Duelist ?? 0, pool: p.PoolType, card: p.CardId, prob: p.CardProbability })),
+  };
+  const missing = out.cards.filter((c) => !c.tcgName).length;
+  console.log(`${out.cards.length - missing} com nome TCG, ${missing} sem correspondência`);
+
+  await mkdir(path.dirname(OUT_JSON), { recursive: true });
+  await writeFile(OUT_JSON, JSON.stringify(out));
+  console.log(`Gravado ${path.relative(ROOT, OUT_JSON)}`);
+
+  if (withImages) {
+    await mkdir(OUT_IMG, { recursive: true });
+    let done = 0;
+    const ids = out.cards.map((c) => c.id);
+    const worker = async () => {
+      while (ids.length) {
+        const id = ids.shift()!;
+        const file = path.join(OUT_IMG, `${id}.webp`);
+        try { await access(file); done++; continue; } catch {}
+        const nnn = String(id).padStart(3, "0");
+        const res = await fetch(`${BASE}assets/images/cards/card/${lang}/${nnn}.webp`);
+        if (res.ok && res.headers.get("content-type")?.includes("image")) {
+          await writeFile(file, Buffer.from(await res.arrayBuffer()));
+        } else console.warn(`imagem ${nnn}: ${res.status}`);
+        if (++done % 100 === 0) console.log(`  ${done}/${out.cards.length} imagens`);
+      }
+    };
+    await Promise.all(Array.from({ length: 8 }, worker));
+    console.log(`Imagens em ${path.relative(ROOT, OUT_IMG)}`);
+  }
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
