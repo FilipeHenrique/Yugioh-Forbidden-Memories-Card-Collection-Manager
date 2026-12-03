@@ -1,12 +1,42 @@
-import { useCallback, useEffect, useState } from "react";
-import { localStore, type AppState, type CollectionStore, type MypScan } from "./storage";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { localStore, remoteStore, type AppState, type CollectionStore, type MypScan, type SyncStatus } from "./storage";
 import type { MypPrefs } from "./myp/prefs";
 
 export function useAppState(store: CollectionStore = localStore) {
   const [state, setState] = useState<AppState>(() => store.load());
 
+  const [sync, setSync] = useState<SyncStatus>("loading");
+  // Só envia ao banco depois de ler o que já está lá (para não sobrescrever com o cache local).
+  const remoteReady = useRef(false);
+
   useEffect(() => {
-    store.save(state);
+    let alive = true;
+    remoteStore
+      .load()
+      .then(async (remote) => {
+        if (!alive) return;
+        if (remote) setState(remote);
+        else await remoteStore.save(store.load()); // banco vazio: sobe o que está no navegador
+        remoteReady.current = true;
+        setSync("synced");
+      })
+      .catch(() => alive && setSync("offline"));
+    return () => {
+      alive = false;
+    };
+  }, [store]);
+
+  useEffect(() => {
+    store.save(state); // cache local, sempre
+    if (!remoteReady.current) return;
+    setSync("saving");
+    const t = setTimeout(() => {
+      remoteStore
+        .save(state)
+        .then(() => setSync("synced"))
+        .catch(() => setSync("error"));
+    }, 800);
+    return () => clearTimeout(t);
   }, [state, store]);
 
   const setQty = useCallback((id: number, qty: number) => {
@@ -46,7 +76,7 @@ export function useAppState(store: CollectionStore = localStore) {
     setState((s) => ({ ...s, mypPrefs: { ...s.mypPrefs, ...patch } }));
   }, []);
 
-  return { state, setState, setQty, toggleOwned, toggleWish, addScan, removeScan, setMypPrefs };
+  return { state, sync, setState, setQty, toggleOwned, toggleWish, addScan, removeScan, setMypPrefs };
 }
 
 export type AppActions = ReturnType<typeof useAppState>;

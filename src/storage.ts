@@ -64,3 +64,31 @@ export const localStore: CollectionStore = {
     localStorage.setItem(KEY, JSON.stringify(state));
   },
 };
+
+/** Estado de sincronização com o backend (/api). */
+export type SyncStatus = "loading" | "synced" | "saving" | "offline" | "error";
+
+/**
+ * Backend remoto: GET/PUT /api/state (server/index.ts). Retorna null quando ainda
+ * não há nada salvo no banco.
+ */
+export const remoteStore = {
+  async load(): Promise<AppState | null> {
+    const res = await fetch("/api/state", { cache: "no-store" });
+    if (res.status === 404) {
+      const body = await res.json().catch(() => null);
+      if (body?.error === "vazio") return null;
+      throw new Error("API indisponível");
+    }
+    if (!res.ok) throw new Error(`API ${res.status}`);
+    return parseState((await res.json()).state);
+  },
+  async save(state: AppState): Promise<void> {
+    const res = await fetch("/api/state", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state }),
+    });
+    if (!res.ok) throw new Error(`API ${res.status}`);
+  },
+};

@@ -1,11 +1,19 @@
 import { useEffect } from "react";
-import { POOL_LABEL, dropsByCard, duelistById, imageUrl, isMonster, type Card } from "../data";
+import { POOL_LABEL, binderSlot, dropsByCard, duelistById, imageUrl, isMonster, type Card } from "../data";
 import type { AppActions } from "../useAppState";
+import { useConfirm } from "./ConfirmDialog";
 
 export function CardModal({ card, app, onClose }: { card: Card; app: AppActions; onClose: () => void }) {
   const qty = app.state.collection[card.id] ?? 0;
   const wished = app.state.wishlist.includes(card.id);
+  const confirm = useConfirm();
+  const decrement = async () => {
+    if (qty === 1 && !(await confirm({ title: "Desmarcar carta?", message: `${card.name} vai voltar para "faltam".`, confirmLabel: "Desmarcar", danger: true })))
+      return;
+    app.setQty(card.id, Math.max(0, qty - 1));
+  };
   const drops = (dropsByCard.get(card.id) ?? []).slice().sort((a, b) => b.prob - a.prob);
+  const bs = binderSlot(card.id);
   const mypSearch = `https://mypcards.com/yugioh?ProdutoSearch%5Bquery%5D=${encodeURIComponent(card.tcgName ?? card.name)}`;
 
   useEffect(() => {
@@ -26,6 +34,20 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
           <h2>{card.name}</h2>
           {card.tcgName && card.tcgName !== card.name && <div className="tcg">TCG: {card.tcgName}</div>}
           {!card.tcgName && <div className="tcg warn">Sem correspondência no TCG</div>}
+
+          <div className="binder">
+            <div className="binder-grid" aria-hidden>
+              {Array.from({ length: 9 }, (_, i) => (
+                <span key={i} className={i === bs.slot ? "here" : ""} />
+              ))}
+            </div>
+            <div>
+              <b>Página {bs.page}</b> · folha {bs.sheet}, {bs.side}
+              <div className="sub">
+                linha {bs.row}, coluna {bs.col}
+              </div>
+            </div>
+          </div>
 
           <dl className="stats">
             <dt>Tipo</dt>
@@ -63,7 +85,7 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
 
           <div className="qty-row">
             <span>Quantidade</span>
-            <button onClick={() => app.setQty(card.id, Math.max(0, qty - 1))}>−</button>
+            <button onClick={decrement}>−</button>
             <b>{qty}</b>
             <button onClick={() => app.setQty(card.id, qty + 1)}>+</button>
             <button className={`star ${wished ? "on" : ""}`} onClick={() => app.toggleWish(card.id)}>

@@ -13,26 +13,31 @@
  */
 import type { ScanQuery } from "./types";
 import { RARITY_RANKS, type MypPrefs } from "./prefs";
+import { createArtMatcher, type ArtPrints } from "./artKey";
+
+type ArtMatcher = ReturnType<typeof createArtMatcher>;
 
 type ScannerInput = {
   queries: ScanQuery[];
   prefs: MypPrefs;
   rarityRanks: [string, number][];
+  /** Mapa de artes só das cartas buscadas (as demais têm arte única). */
+  art: ArtPrints;
   delayMs: number;
   maxPages: number;
 };
 
-function mypScanner(input: ScannerInput) {
+function mypScanner(input: ScannerInput, matcher: ArtMatcher) {
   const store = location.hostname.endsWith("mypcards.com") ? location.pathname.split("/")[1] : "";
   if (!store) {
     alert("Abra a página de uma loja da MYP Cards (ex.: https://mypcards.com/NomeDaLoja) e rode de novo.");
     return;
   }
 
+  // Nome exato (com parênteses): "Dark Magician (9th artwork)" é arte alternativa e não conta.
   const norm = (s: string) =>
     s
       .toLowerCase()
-      .replace(/\(.*?\)/g, "")
       .replace(/\bb\.\s*/g, "black ")
       .replace(/[^a-z0-9]/g, "");
   const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -66,7 +71,7 @@ function mypScanner(input: ScannerInput) {
   };
 
   type Listing = {
-    stockId: string; fmIds: number[]; nameEn: string; namePt: string; setCode: string; setName: string;
+    stockId: string; printId: string; fmIds: number[]; nameEn: string; namePt: string; setCode: string; setName: string;
     rarity: string; condition: string; language: string; printing: string; price: number | null;
     quantity: number | null; url: string; image: string;
   };
@@ -80,6 +85,7 @@ function mypScanner(input: ScannerInput) {
       const chip = li.querySelector(".card-qualidade [class*=chip]");
       return {
         stockId: li.querySelector<HTMLElement>("[data-idestoque]")?.dataset.idestoque ?? li.getAttribute("data-key") ?? "",
+        printId: li.querySelector(".card")?.getAttribute("data-ga-item-id") ?? "",
         fmIds: [],
         nameEn: text(li.querySelector(".nome-original")),
         namePt: text(li.querySelector(".card-name h3")),
@@ -156,8 +162,14 @@ function mypScanner(input: ScannerInput) {
         ? rank(b.rarity) - rank(a.rarity) || price(a) - price(b)
         : price(a) - price(b) || rank(b.rarity) - rank(a.rarity);
     const best = new Map<number, Listing>();
+    // Arte: descarta impressões com outra arte (e as não verificadas, se pedido).
+    const artOk = (id: number, l: Listing) => {
+      const st = matcher.artStatus(id, l, input.art);
+      return st !== "alt" && !(st === "unknown" && prefs.hideUnverifiedArt);
+    };
     for (const l of result.listings.filter(ok))
       for (const id of l.fmIds) {
+        if (!artOk(id, l)) continue;
         const cur = best.get(id);
         if (!cur || cmp(l, cur) < 0) best.set(id, l);
       }
@@ -174,7 +186,8 @@ function mypScanner(input: ScannerInput) {
     const filterDesc =
       `${prefs.conditions.length ? prefs.conditions.join("/") : "qualquer estado"}` +
       `${prefs.maxPrice != null ? ` · até R$ ${prefs.maxPrice}` : ""}` +
-      ` · ${prefs.prefer === "rarity" ? "maior raridade" : "mais barato"}`;
+      ` · ${prefs.prefer === "rarity" ? "maior raridade" : "mais barato"}` +
+      ` · só a arte do FM`;
     render(
       `<div>${cancelled ? "Interrompido. " : "Pronto! "}<b>${best.size}</b> cartas que faltam atendem aos filtros ` +
         `(${esc(filterDesc)}), total <b>R$ ${total.toFixed(2)}</b>.</div>` +
@@ -200,14 +213,17 @@ function mypScanner(input: ScannerInput) {
 export function buildScannerScript(
   queries: ScanQuery[],
   prefs: MypPrefs,
+  art: ArtPrints,
   opts?: { delayMs?: number; maxPages?: number },
 ): string {
+  const wanted = new Set(queries.flatMap((q) => q.fmIds));
   const input: ScannerInput = {
     queries,
     prefs,
     rarityRanks: RARITY_RANKS,
+    art: { cards: Object.fromEntries(Object.entries(art.cards).filter(([id]) => wanted.has(Number(id)))) },
     delayMs: opts?.delayMs ?? 700,
     maxPages: opts?.maxPages ?? 3,
   };
-  return `(${mypScanner.toString()})(${JSON.stringify(input)});`;
+  return `(${mypScanner.toString()})(${JSON.stringify(input)}, (${createArtMatcher.toString()})());`;
 }

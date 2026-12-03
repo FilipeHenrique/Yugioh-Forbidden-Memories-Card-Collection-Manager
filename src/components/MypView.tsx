@@ -1,11 +1,30 @@
 import { useMemo, useState } from "react";
-import { cardById, cards, imageUrl } from "../data";
+import { artPrints, binderShort, cardById, cards, imageUrl, normName, type Card } from "../data";
+import { artStatus, type ArtStatus } from "../myp/artKey";
 import { buildScannerScript } from "../myp/scanner";
-import { CONDITIONS, compareListings, matchesPrefs, type MypPrefs } from "../myp/prefs";
+import { CONDITIONS, compareListings, conditionCode, matchesPrefs, rarityRank, type MypPrefs } from "../myp/prefs";
 import type { MypListing, ScanQuery, ScanResult } from "../myp/types";
 import type { AppActions } from "../useAppState";
 
 type Scope = "missing" | "wish";
+
+type SortKey = "card" | "set" | "rarity" | "condition" | "qty" | "price";
+type Sort = { key: SortKey; dir: 1 | -1 };
+type Row = { card: Card; l: MypListing; first: boolean; art: ArtStatus };
+
+const CONDITION_ORDER = CONDITIONS.map((c) => c.code as string);
+
+/** Valor de cada coluna para ordenar. Raridade e estado usam ranking, não ordem alfabética. */
+const sortValue: Record<Exclude<SortKey, "card">, (l: MypListing) => number | string> = {
+  set: (l) => l.setCode,
+  rarity: (l) => rarityRank(l.rarity),
+  condition: (l) => {
+    const i = CONDITION_ORDER.indexOf(conditionCode(l.condition));
+    return i < 0 ? CONDITION_ORDER.length : i;
+  },
+  qty: (l) => l.quantity ?? 0,
+  price: (l) => l.price ?? Number.MAX_SAFE_INTEGER,
+};
 
 const brl = (n: number | null) =>
   n == null ? "?" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -30,7 +49,7 @@ export function MypView({ app }: { app: AppActions }) {
   }, [collection, wishlist, scope]);
 
   const copyScript = async () => {
-    await navigator.clipboard.writeText(buildScannerScript(queries, prefs));
+    await navigator.clipboard.writeText(buildScannerScript(queries, prefs, artPrints));
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
@@ -182,6 +201,18 @@ function PrefsEditor({ prefs, onChange }: { prefs: MypPrefs; onChange: (p: Parti
           onChange={(e) => onChange({ maxPrice: e.target.value === "" ? null : Number(e.target.value) })}
         />
       </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={prefs.hideUnverifiedArt}
+          onChange={(e) => onChange({ hideUnverifiedArt: e.target.checked })}
+        />{" "}
+        esconder arte não verificada
+      </label>
+      <p className="hint">
+        Anúncios com arte diferente da do FM são sempre descartados. "Não verificada" é quando a carta tem várias artes
+        e não deu para confirmar a impressão.
+      </p>
       <p className="hint">
         O script coleta todos os anúncios; estes filtros só escolhem o que aparece, então dá pra mudar depois sem
         escanear de novo.
@@ -197,20 +228,78 @@ function ScanTable({
   const [hideOwned, setHideOwned] = useState(true);
   const [bestOnly, setBestOnly] = useState(true);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [sort, setSort] = useState<Sort>({ key: "card", dir: 1 });
 
   /** Agrupa por carta do FM (só anúncios que passam nos filtros), do melhor para o pior. */
-  const { groups, filteredOut } = useMemo(() => {
+  const { groups, filteredOut, altOut, artOf } = useMemo(() => {
     const cmp = compareListings(prefs);
+    // Só a arte original: descarta "(9th artwork)", "(2020)" etc., inclusive de scans antigos.
+    const sameArt = (l: MypListing, id: number) => {
+      const c = cardById.get(id);
+      return !!c && normName(l.nameEn) === normName(c.tcgName ?? c.name);
+    };
+    // Arte da impressão (set/variante/raridade) comparada com a do FM.
+    const artOf = new Map<string, ArtStatus>();
+    let altOut = 0;
+    const artOk = (l: MypListing, id: number) => {
+      const st = artStatus(id, l, artPrints);
+      artOf.set(`${id}:${l.stockId}`, st);
+      if (st === "alt") altOut++;
+      return st !== "alt" && !(st === "unknown" && prefs.hideUnverifiedArt);
+    };
     const ok = listings.filter((l) => matchesPrefs(l, prefs));
     const byCard = new Map<number, MypListing[]>();
-    for (const l of ok) for (const id of l.fmIds) byCard.set(id, [...(byCard.get(id) ?? []), l]);
+    for (const l of ok)
+      for (const id of l.fmIds)
+        if (sameArt(l, id) && artOk(l, id)) byCard.set(id, [...(byCard.get(id) ?? []), l]);
     const groups = [...byCard]
       .filter(([id]) => !hideOwned || !collection[id])
       .map(([id, ls]) => ({ card: cardById.get(id)!, listings: ls.sort(cmp) }))
       .filter((g) => g.card)
       .sort((a, b) => a.card.id - b.card.id);
-    return { groups, filteredOut: listings.length - ok.length };
+    return { groups, filteredOut: listings.length - ok.length, altOut, artOf };
   }, [listings, collection, hideOwned, prefs]);
+
+  /**
+   * "Carta" mantém os anúncios agrupados por carta (melhor primeiro). As outras colunas
+   * viram uma lista corrida ordenada por aquele valor, com o nº da carta como desempate.
+   */
+  const rows = useMemo<Row[]>(() => {
+    const sorted = sort.key === "card" ? [...groups].sort((a, b) => sort.dir * (a.card.id - b.card.id)) : groups;
+    const flat = sorted.flatMap((g) =>
+      (bestOnly ? g.listings.slice(0, 1) : g.listings).map((l, i) => ({
+        card: g.card,
+        l,
+        first: i === 0,
+        art: artOf.get(`${g.card.id}:${l.stockId}`) ?? "single",
+      })),
+    );
+    if (sort.key === "card") return flat;
+    const val = sortValue[sort.key];
+    return flat
+      .map((r) => ({ ...r, first: true }))
+      .sort((a, b) => {
+        const va = val(a.l);
+        const vb = val(b.l);
+        const c = typeof va === "string" ? va.localeCompare(vb as string) : va - (vb as number);
+        return sort.dir * c || a.card.id - b.card.id;
+      });
+  }, [groups, bestOnly, sort, artOf]);
+
+  const sortBy = (key: SortKey) =>
+    setSort((s) =>
+      s.key === key
+        ? { key, dir: s.dir === 1 ? -1 : 1 }
+        : // raridade e qtd começam do maior; o resto do menor
+          { key, dir: key === "rarity" || key === "qty" ? -1 : 1 },
+    );
+
+  const Th = ({ k, children, right }: { k: SortKey; children: string; right?: boolean }) => (
+    <th className={`sortable ${right ? "r" : ""} ${sort.key === k ? "sorted" : ""}`} onClick={() => sortBy(k)}>
+      {children}
+      <span className="arrow">{sort.key === k ? (sort.dir === 1 ? "▲" : "▼") : "↕"}</span>
+    </th>
+  );
 
   const bestTotal = groups.reduce((s, g) => s + (g.listings[0].price ?? 0), 0);
   const pickedList = listings.filter((l) => picked.has(l.stockId));
@@ -224,13 +313,32 @@ function ScanTable({
       return n;
     });
 
+  const [copied, setCopied] = useState<"myp" | "links" | null>(null);
+
   const pickBest = () => setPicked(new Set(groups.map((g) => g.listings[0].stockId)));
 
-  const copyList = async () => {
+  const copy = async (which: "myp" | "links", text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(which);
+      setTimeout(() => setCopied((c) => (c === which ? null : c)), 2500);
+    } catch {
+      prompt("Não consegui copiar automaticamente. Copie o texto abaixo:", text);
+    }
+  };
+
+  /** Formato de decklist ("1 Nome da carta" por linha), aceito pela importação de listas da MYP. */
+  const copyMypList = () => {
+    const qty = new Map<string, number>();
+    for (const l of pickedList) qty.set(l.nameEn, (qty.get(l.nameEn) ?? 0) + 1);
+    copy("myp", [...qty].map(([name, n]) => `${n} ${name}`).join("\n"));
+  };
+
+  const copyList = () => {
     const lines = pickedList.map(
       (l) => `${l.nameEn} — ${l.setCode} ${l.rarity} (${l.condition}, ${l.language}) — ${brl(l.price)} — ${l.url}`,
     );
-    await navigator.clipboard.writeText(`${store} — ${pickedList.length} cartas — ${brl(pickedTotal)}\n` + lines.join("\n"));
+    copy("links", `${store} — ${pickedList.length} cartas — ${brl(pickedTotal)}\n` + lines.join("\n"));
   };
 
   return (
@@ -246,6 +354,7 @@ function ScanTable({
           <b>{groups.length}</b> cartas disponíveis · {prefs.prefer === "rarity" ? "maior raridade" : "mais barato"} de
           cada: <b>{brl(bestTotal)}</b>
           {filteredOut > 0 && <span className="hint"> · {filteredOut} anúncios fora dos filtros</span>}
+          {altOut > 0 && <span className="hint"> · {altOut} com arte diferente da do FM</span>}
         </div>
         <div className="scan-tools">
           <label className="check">
@@ -268,8 +377,11 @@ function ScanTable({
       {pickedList.length > 0 && (
         <div className="cart-bar">
           <b>{pickedList.length}</b> selecionadas · <b>{brl(pickedTotal)}</b>
-          <button className="primary" onClick={copyList}>
-            Copiar lista
+          <button className="primary" onClick={copyMypList} title='Uma carta por linha: "1 Dark Magician"'>
+            {copied === "myp" ? `✓ Copiado (${pickedList.length} cartas)` : "Copiar lista (formato MYP)"}
+          </button>
+          <button className="ghost" onClick={copyList} title="Com edição, raridade, estado, preço e link de cada anúncio">
+            {copied === "links" ? "✓ Copiado" : "Copiar com links"}
           </button>
           <span className="hint">Abra cada link e clique "Comprar" na MYP para montar o carrinho.</span>
         </div>
@@ -279,29 +391,48 @@ function ScanTable({
         <thead>
           <tr>
             <th></th>
-            <th>Carta</th>
-            <th>Edição</th>
-            <th>Raridade</th>
-            <th>Estado</th>
-            <th className="r">Qtd</th>
-            <th className="r">Preço</th>
+            <Th k="card">Carta</Th>
+            <Th k="set">Edição</Th>
+            <Th k="rarity">Raridade</Th>
+            <Th k="condition">Estado</Th>
+            <Th k="qty" right>
+              Qtd
+            </Th>
+            <Th k="price" right>
+              Preço
+            </Th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {groups.flatMap((g) =>
-            (bestOnly ? g.listings.slice(0, 1) : g.listings).map((l, i) => (
-              <tr key={`${g.card.id}-${l.stockId}`} className={`${i === 0 ? "first" : ""} ${picked.has(l.stockId) ? "picked" : ""}`}>
+          {rows.map(({ card, l, first, art }) => (
+              <tr key={`${card.id}-${l.stockId}`} className={`${first ? "first" : ""} ${picked.has(l.stockId) ? "picked" : ""}`}>
                 <td>
                   <input type="checkbox" checked={picked.has(l.stockId)} onChange={() => toggle(l.stockId)} />
                 </td>
                 <td className="card-cell">
-                  {i === 0 && <img src={imageUrl(g.card.id)} alt="" />}
+                  {first && <img src={imageUrl(card.id)} alt="" />}
                   <div>
                     <div>
-                      <span className="num">#{String(g.card.id).padStart(3, "0")}</span> {l.nameEn}
+                      <span className="num">#{String(card.id).padStart(3, "0")}</span> {l.nameEn}{" "}
+                      <span className="hint">· {binderShort(card.id)}</span>
                     </div>
-                    <div className="sub">{l.namePt}</div>
+                    <div className="sub">
+                      {l.namePt}
+                      {art === "match" && (
+                        <span className="art-badge ok" title="Impressão confirmada com a mesma arte do FM">
+                          ✓ arte do FM
+                        </span>
+                      )}
+                      {art === "unknown" && (
+                        <span
+                          className="art-badge warn"
+                          title="Esta carta tem várias artes no TCG e não deu para confirmar a desta impressão"
+                        >
+                          ⚠ arte não verificada
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </td>
                 <td title={l.setName}>{l.setCode}</td>
@@ -317,8 +448,7 @@ function ScanTable({
                   </a>
                 </td>
               </tr>
-            )),
-          )}
+          ))}
         </tbody>
       </table>
     </>

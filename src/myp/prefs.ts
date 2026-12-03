@@ -16,9 +16,16 @@ export type MypPrefs = {
   prefer: "price" | "rarity";
   /** Preço máximo por carta, em R$. null = sem limite. */
   maxPrice: number | null;
+  /** Esconde anúncios cuja arte não deu para confirmar (cartas com várias artes). */
+  hideUnverifiedArt: boolean;
 };
 
-export const defaultPrefs = (): MypPrefs => ({ conditions: ["M", "NM", "SP"], prefer: "price", maxPrice: null });
+export const defaultPrefs = (): MypPrefs => ({
+  conditions: ["M", "NM", "SP"],
+  prefer: "price",
+  maxPrice: null,
+  hideUnverifiedArt: false,
+});
 
 /**
  * Ranking de raridade por palavra-chave (o maior que casar vence). É dado puro para

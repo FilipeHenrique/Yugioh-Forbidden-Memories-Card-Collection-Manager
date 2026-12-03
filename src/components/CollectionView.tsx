@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, cards, dropsByCard, duelists, imageUrl, isMonster, kindOf,
+  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, binderSlot, cards, dropsByCard, duelists, imageUrl, isMonster, kindOf,
   type Card,
 } from "../data";
 import type { AppActions } from "../useAppState";
 import { CardModal } from "./CardModal";
+import { useDebounced } from "../useDebounced";
+import { useConfirm } from "./ConfirmDialog";
 
 type Status = "all" | "owned" | "missing" | "wish";
 type SortKey = "id" | "name" | "atk" | "def" | "level";
@@ -44,6 +46,30 @@ export function CollectionView({ app }: { app: AppActions }) {
   const { collection, wishlist } = app.state;
   const [f, setF] = useState<Filters>(loadFilters);
   const [selected, setSelected] = useState<Card | null>(null);
+  const confirm = useConfirm();
+
+  const clickTile = async (c: Card) => {
+    const qty = app.state.collection[c.id] ?? 0;
+    if (
+      qty > 0 &&
+      !(await confirm({
+        title: "Desmarcar carta?",
+        image: imageUrl(c.id),
+        message: (
+          <>
+            <b>
+              #{String(c.id).padStart(3, "0")} {c.name}
+            </b>{" "}
+            vai voltar para "faltam"{qty > 1 ? ` (você tem ${qty} cópias)` : ""}.
+          </>
+        ),
+        confirmLabel: "Desmarcar",
+        danger: true,
+      }))
+    )
+      return;
+    app.toggleOwned(c.id);
+  };
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
 
   useEffect(() => {
@@ -54,8 +80,9 @@ export function CollectionView({ app }: { app: AppActions }) {
 
   const wishSet = useMemo(() => new Set(wishlist), [wishlist]);
 
+  const searchQ = useDebounced(f.q, 200);
   const filtered = useMemo(() => {
-    const q = f.q.trim().toLowerCase();
+    const q = searchQ.trim().toLowerCase();
     const qNum = /^\d+$/.test(q) ? Number(q) : null;
     const duelistId = f.duelist ? Number(f.duelist) : null;
     const list = cards.filter((c) => {
@@ -91,16 +118,65 @@ export function CollectionView({ app }: { app: AppActions }) {
       return dir * (av - bv) || a.id - b.id;
     });
     return list;
-  }, [f, collection, wishSet]);
+  }, [f, searchQ, collection, wishSet]);
+
+  // "Ir para": não filtra, só rola até a carta (dentro do que está filtrado).
+  const [jump, setJump] = useState("");
+  const [jumpIdx, setJumpIdx] = useState(0);
+  const [flashId, setFlashId] = useState<number | null>(null);
+  const jumpRef = useRef<HTMLInputElement>(null);
+  const matchesFor = (text: string) => {
+    const q = text.trim().toLowerCase();
+    if (!q) return [];
+    if (/^\d+$/.test(q)) return filtered.filter((c) => c.id === Number(q));
+    return filtered.filter((c) => c.name.toLowerCase().includes(q) || c.tcgName?.toLowerCase().includes(q));
+  };
+  const jumpQ = useDebounced(jump, 250);
+  const jumpMatches = matchesFor(jumpQ);
+  const goTo = (text: string, idx: number) => {
+    setJumpIdx(idx);
+    const c = matchesFor(text)[idx];
+    if (!c) return;
+    document.getElementById(`tile-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFlashId(c.id);
+  };
+  // rola até o primeiro resultado depois que a digitação para
+  useEffect(() => {
+    goTo(jumpQ, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpQ]);
+  useEffect(() => {
+    if (flashId == null) return;
+    const t = setTimeout(() => setFlashId(null), 1600);
+    return () => clearTimeout(t);
+  }, [flashId, jumpIdx]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(el.tagName)) {
+        e.preventDefault();
+        jumpRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const ownedInView = filtered.filter((c) => collection[c.id]).length;
   const activeFilters = (Object.keys(DEFAULT_FILTERS) as (keyof Filters)[]).filter(
     (k) => k !== "sort" && k !== "desc" && f[k] !== DEFAULT_FILTERS[k],
   ).length;
 
-  const markAll = (owned: boolean) => {
-    const verb = owned ? "marcar como TENHO" : "desmarcar";
-    if (!confirm(`${verb} as ${filtered.length} cartas filtradas?`)) return;
+  const markAll = async (owned: boolean) => {
+    const ok = await confirm({
+      title: owned ? `Marcar ${filtered.length} cartas como "tenho"?` : `Desmarcar ${filtered.length} cartas?`,
+      message: owned
+        ? "Todas as cartas que aparecem com os filtros atuais serão marcadas."
+        : "Todas as cartas que aparecem com os filtros atuais voltam para \"faltam\", incluindo a quantidade de cópias.",
+      confirmLabel: owned ? "Marcar" : "Desmarcar",
+      danger: !owned,
+    });
+    if (!ok) return;
     app.setState((s) => {
       const collection = { ...s.collection };
       for (const c of filtered) {
@@ -243,18 +319,54 @@ export function CollectionView({ app }: { app: AppActions }) {
 
       <section className="results">
         <div className="results-head">
-          {filtered.length} cartas · {ownedInView} tenho · {filtered.length - ownedInView} faltam
-          <span className="hint">Clique para marcar · ⓘ para detalhes</span>
+          <span>
+            {filtered.length} cartas · {ownedInView} tenho · {filtered.length - ownedInView} faltam
+          </span>
+          <div className="jump">
+            <input
+              ref={jumpRef}
+              type="search"
+              placeholder="Ir para carta… (nome ou nº)  /"
+              value={jump}
+              onChange={(e) => {
+                setJump(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                const n = matchesFor(jump).length; // sem esperar o debounce
+                const step =
+                  e.key === "ArrowDown" || (e.key === "Enter" && !e.shiftKey)
+                    ? 1
+                    : e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey)
+                      ? -1
+                      : 0;
+                if (step && n) {
+                  e.preventDefault();
+                  // se o debounce ainda não rodou, começa do primeiro resultado
+                  goTo(jump, jump === jumpQ ? (jumpIdx + step + n) % n : 0);
+                } else if (e.key === "Escape") {
+                  setJump("");
+                  e.currentTarget.blur();
+                }
+              }}
+              title="↓ ou Enter: próxima · ↑ ou Shift+Enter: anterior · Esc: limpar"
+            />
+            {jumpQ.trim() && (
+              <span className={`jump-count ${jumpMatches.length ? "" : "none"}`}>
+                {jumpMatches.length ? `${jumpIdx + 1}/${jumpMatches.length}` : "nenhuma nos filtros"}
+              </span>
+            )}
+          </div>
         </div>
         <div className="grid">
           {filtered.map((c) => {
             const qty = collection[c.id] ?? 0;
             return (
-              <div key={c.id} className={`tile ${qty ? "owned" : ""}`}>
-                <button className="tile-img" onClick={() => app.toggleOwned(c.id)} title={c.tcgName ?? c.name}>
+              <div key={c.id} id={`tile-${c.id}`} className={`tile ${qty ? "owned" : ""} ${flashId === c.id ? "flash" : ""}`}>
+                <button className="tile-img" onClick={() => clickTile(c)} title={c.tcgName ?? c.name}>
                   <img src={imageUrl(c.id)} alt={c.name} loading="lazy" />
                   {qty > 1 && <span className="qty">×{qty}</span>}
                   {qty > 0 && <span className="owned-badge">✓</span>}
+                  <BinderTag id={c.id} />
                 </button>
                 <div className="tile-foot">
                   <span className="num">#{String(c.id).padStart(3, "0")}</span>
@@ -278,5 +390,23 @@ export function CollectionView({ app }: { app: AppActions }) {
 
       {selected && <CardModal card={selected} app={app} onClose={() => setSelected(null)} />}
     </div>
+  );
+}
+
+function BinderTag({ id }: { id: number }) {
+  const b = binderSlot(id);
+  return (
+    <span
+      className="binder-tag"
+      title={`Folha ${b.sheet}, ${b.side} · página ${b.page} · linha ${b.row}, coluna ${b.col}`}
+    >
+      F{b.sheet}
+      {b.side === "frente" ? "" : "v"} · p{b.page}
+      <span className="mini-grid" aria-hidden>
+        {Array.from({ length: 9 }, (_, i) => (
+          <i key={i} className={i === b.slot ? "on" : ""} />
+        ))}
+      </span>
+    </span>
   );
 }
