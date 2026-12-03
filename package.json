@@ -5,10 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "server": "node --env-file-if-exists=.env.local --env-file-if-exists=atlas-credentials.env --watch server/index.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "fetch-data": "node scripts/fetch-fm-db.ts --images"
+    "fetch-data": "node scripts/fetch-fm-db.ts --images",
+    "fetch-art": "node scripts/fetch-art-prints.ts",
+    "start": "node --env-file-if-exists=.env.production server/index.ts",
+    "fetch-icons": "node scripts/fetch-fm-db.ts --icons-only",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -19,7 +24,11 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "sharp": "^0.35.6",
     "typescript": "5.9",
     "vite": "^8.4.1"
+  },
+  "optionalDependencies": {
+    "mongodb": "^7.9.1"
   }
 }

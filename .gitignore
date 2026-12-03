@@ -1,4 +1,14 @@
 node_modules/
 dist/
 public/cards/
+public/icons/
 *.log
+.cache/
+/data/
+
+# segredos (a connection string do Mongo fica aqui)
+.env
+.env.*
+!.env.example
+*.env
+*credentials*

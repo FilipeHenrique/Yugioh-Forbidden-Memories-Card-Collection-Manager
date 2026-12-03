@@ -1,9 +1,13 @@
 import db from "./data/fm-db.json";
+import artPrintsJson from "./data/art-prints.json";
+import type { ArtPrints } from "./myp/artKey";
 
 export type Card = {
   id: number;
   name: string;
   tcgName: string | null;
+  /** Nome oficial em português (impressões PT do TCG), quando existe. */
+  namePt: string | null;
   description: string;
   type: string;
   attribute: string | null;
@@ -22,6 +26,9 @@ export type Drop = { duelist: number; pool: string; card: number; prob: number }
 export const cards = db.cards as Card[];
 export const duelists = db.duelists as Duelist[];
 export const drops = db.drops as Drop[];
+
+/** Impressões com/sem a arte do FM, para cartas com várias artes (scripts/fetch-art-prints.ts). */
+export const artPrints = artPrintsJson as unknown as ArtPrints;
 
 export const cardById = new Map(cards.map((c) => [c.id, c]));
 export const duelistById = new Map(duelists.map((d) => [d.id, d]));
@@ -54,13 +61,82 @@ export const POOL_LABEL: Record<string, string> = {
   Deck: "Deck",
 };
 
+/** Rótulos em português (termos oficiais do TCG em PT-BR). Os valores internos continuam em inglês. */
+const PT_LABELS: Record<string, string> = {
+  // categorias
+  Monstro: "Monstro", Magic: "Magia", Equip: "Equipamento", Ritual: "Ritual", Trap: "Armadilha",
+  // tipos de monstro
+  Aqua: "Aqua", Beast: "Besta", "Beast-Warrior": "Besta-Guerreira", Dinosaur: "Dinossauro", Dragon: "Dragão",
+  Fairy: "Fada", Fiend: "Demônio", Fish: "Peixe", Insect: "Inseto", Machine: "Máquina", Plant: "Planta",
+  Pyro: "Piro", Reptile: "Réptil", Rock: "Rocha", "Sea Serpent": "Serpente Marinha", Spellcaster: "Mago",
+  Thunder: "Trovão", Warrior: "Guerreiro", "Winged Beast": "Besta Alada", Zombie: "Zumbi",
+  // atributos
+  Dark: "Trevas", Earth: "Terra", Fire: "Fogo", Light: "Luz", Water: "Água", Wind: "Vento",
+  // guardian stars
+  Sun: "Sol", Moon: "Lua", Mercury: "Mercúrio", Venus: "Vênus", Mars: "Marte", Jupiter: "Júpiter",
+  Saturn: "Saturno", Uranus: "Urano", Neptune: "Netuno", Pluto: "Plutão",
+};
+export const pt = (v: string | null | undefined) => (v ? (PT_LABELS[v] ?? v) : "");
+/** Ordena valores pelo rótulo em português. */
+export const byPt = (a: string, b: string) => pt(a).localeCompare(pt(b), "pt-BR");
+
+/** Texto para busca: minúsculo e sem acento ("Dragão" casa com "dragao"). */
+export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** A carta casa com a busca pelo nome do FM, do TCG ou em português. */
+export const matchesName = (c: Card, q: string) => {
+  const f = fold(q);
+  return [c.name, c.tcgName, c.namePt].some((n) => n && fold(n).includes(f));
+};
+
 export const imageUrl = (id: number) => `/cards/${id}.webp`;
 
-/** Normaliza nome de carta para comparação entre FM, TCG e MYP. */
+/** Formato da página da pasta (bolsos por lado). Frente e verso; cartas em ordem de número. */
+export type BinderLayout = { rows: number; cols: number };
+export const DEFAULT_BINDER: BinderLayout = { rows: 3, cols: 3 };
+export const BINDER_PRESETS: BinderLayout[] = [
+  { rows: 2, cols: 2 },
+  { rows: 3, cols: 3 },
+  { rows: 4, cols: 3 },
+  { rows: 4, cols: 4 },
+];
+export const binderLabel = (l: BinderLayout) => `${l.rows * l.cols} por página (${l.cols}×${l.rows})`;
+export const sameLayout = (a: BinderLayout, b: BinderLayout) => a.rows === b.rows && a.cols === b.cols;
+
+export type BinderSlot = { page: number; sheet: number; side: "frente" | "verso"; row: number; col: number; slot: number };
+export function binderSlot(id: number, layout: BinderLayout = DEFAULT_BINDER): BinderSlot {
+  const per = layout.rows * layout.cols;
+  const i = id - 1;
+  const page = Math.floor(i / per) + 1;
+  const slot = i % per;
+  return {
+    page,
+    sheet: Math.ceil(page / 2),
+    side: page % 2 ? "frente" : "verso",
+    row: Math.floor(slot / layout.cols) + 1,
+    col: (slot % layout.cols) + 1,
+    slot,
+  };
+}
+export const binderShort = (id: number, layout: BinderLayout = DEFAULT_BINDER) => {
+  const b = binderSlot(id, layout);
+  return `Folha ${b.sheet} (${b.side}) · Pág. ${b.page} · L${b.row} C${b.col}`;
+};
+/** Páginas como num fichário aberto: a 1ª sozinha à direita, depois pares verso | frente. */
+export function binderSpreads(layout: BinderLayout, total = cards.length): (number | null)[][] {
+  const pages = Math.ceil(total / (layout.rows * layout.cols));
+  const spreads: (number | null)[][] = [[null, 1]];
+  for (let p = 2; p <= pages; p += 2) spreads.push([p, p + 1 <= pages ? p + 1 : null]);
+  return spreads;
+}
+
+/**
+ * Normaliza nome de carta para comparação entre FM, TCG e MYP. Mantém o que vem entre
+ * parênteses de propósito: a MYP marca artes alternativas assim ("Dark Magician (9th
+ * artwork)", "Dark Magician Girl (2020)") e só queremos a arte original, que é a do FM.
+ */
 export function normName(s: string): string {
   return s
     .toLowerCase()
-    .replace(/\(.*?\)/g, "") // "Dark Magician (9th artwork)"
     .replace(/\bb\.\s*/g, "black ")
     .replace(/[^a-z0-9]/g, "");
 }
