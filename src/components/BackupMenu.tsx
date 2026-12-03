@@ -14,7 +14,7 @@ const DOWNLOAD = "M12 3v12M7 10l5 5 5-5M4 17v3h16v-3";
 const UPLOAD = "M12 21V9M7 14l5-5 5 5M4 7V4h16v3";
 
 /** Exporta/importa a coleção inteira como JSON (backup do localStorage). */
-export function BackupMenu({ app }: { app: AppActions }) {
+export function BackupMenu({ app, compact = false }: { app: AppActions; compact?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const confirm = useConfirm();
 
@@ -96,12 +96,14 @@ export function BackupMenu({ app }: { app: AppActions }) {
   };
 
   return (
-    <div className="backup">
-      <button className="ghost" onClick={exportJson} title="Baixar backup da coleção">
-        <Icon d={DOWNLOAD} /> Exportar
+    <div className={`backup ${compact ? "compact" : ""}`}>
+      <button className="ghost" onClick={exportJson} title="Exportar: baixar backup da coleção" aria-label="Exportar backup">
+        <Icon d={DOWNLOAD} />
+        {!compact && " Exportar"}
       </button>
-      <button className="ghost" onClick={() => input.current?.click()} title="Restaurar backup">
-        <Icon d={UPLOAD} /> Importar
+      <button className="ghost" onClick={() => input.current?.click()} title="Importar: restaurar backup" aria-label="Importar backup">
+        <Icon d={UPLOAD} />
+        {!compact && " Importar"}
       </button>
       <input
         ref={input}

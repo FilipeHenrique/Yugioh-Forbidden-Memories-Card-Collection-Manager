@@ -1,6 +1,7 @@
 node_modules/
 dist/
 public/cards/
+public/icons/
 *.log
 .cache/
 /data/

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_PRESETS, binderLabel, binderSlot, binderSpreads, sameLayout, type BinderLayout, cards, dropsByCard, duelists, imageUrl, isMonster, kindOf,
+  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_PRESETS, binderLabel, binderShort, binderSlot, binderSpreads, sameLayout, type BinderLayout, cards, dropsByCard, duelists, imageUrl, isMonster, kindOf,
   type Card,
 } from "../data";
 import type { AppActions } from "../useAppState";
@@ -14,10 +14,11 @@ type SortKey = "id" | "name" | "atk" | "def" | "level";
 type Filters = {
   q: string;
   status: Status;
-  kind: string;
-  type: string;
-  attribute: string;
-  star: string;
+  /** Vários valores = qualquer um deles (OU); filtros diferentes combinam (E). */
+  kind: string[];
+  type: string[];
+  attribute: string[];
+  star: string[];
   duelist: string;
   tcg: "" | "yes" | "no";
   minLevel: string;
@@ -28,19 +29,31 @@ type Filters = {
 };
 
 const DEFAULT_FILTERS: Filters = {
-  q: "", status: "all", kind: "", type: "", attribute: "", star: "", duelist: "", tcg: "",
+  q: "", status: "all", kind: [], type: [], attribute: [], star: [], duelist: "", tcg: "",
   minLevel: "", maxLevel: "", minAtk: "", sort: "id", desc: false,
 };
 
 const FILTERS_KEY = "fm-collection:filters";
 const VIEW_KEY = "fm-collection:view";
+const FILTERS_OPEN_KEY = "fm-collection:filters-open";
 type View = "grid" | "binder";
 
 
 
 function loadFilters(): Filters {
   try {
-    return { ...DEFAULT_FILTERS, ...JSON.parse(localStorage.getItem(FILTERS_KEY) ?? "{}") };
+    const saved = JSON.parse(localStorage.getItem(FILTERS_KEY) ?? "{}");
+    // versões antigas guardavam um valor só ("Dragon"); agora são listas
+    const list = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" && v ? [v] : []);
+    return {
+      ...DEFAULT_FILTERS,
+      ...saved,
+      kind: list(saved.kind),
+      type: list(saved.type),
+      attribute: list(saved.attribute),
+      star: list(saved.star),
+      q: "",
+    };
   } catch {
     return DEFAULT_FILTERS;
   }
@@ -51,6 +64,39 @@ export function CollectionView({ app }: { app: AppActions }) {
   const [f, setF] = useState<Filters>(loadFilters);
   const [selected, setSelected] = useState<Card | null>(null);
   const confirm = useConfirm();
+  // menu de formato no botão "Pasta"
+  const [formatOpen, setFormatOpen] = useState(false);
+  const formatRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!formatOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (formatRef.current && !formatRef.current.contains(e.target as Node)) setFormatOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFormatOpen(false);
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [formatOpen]);
+  // gaveta de filtros à direita (a grade encolhe para dar espaço)
+  const [drawerOpen, setDrawerOpenState] = useState(() => {
+    try {
+      return localStorage.getItem(FILTERS_OPEN_KEY) !== "closed";
+    } catch {
+      return true;
+    }
+  });
+  const setDrawerOpen = (v: boolean | ((o: boolean) => boolean)) =>
+    setDrawerOpenState((o) => {
+      const n = typeof v === "function" ? v(o) : v;
+      try {
+        localStorage.setItem(FILTERS_OPEN_KEY, n ? "open" : "closed");
+      } catch {}
+      return n;
+    });
+
   const [view, setViewState] = useState<View>(() => {
     try {
       return localStorage.getItem(VIEW_KEY) === "binder" ? "binder" : "grid";
@@ -98,32 +144,94 @@ export function CollectionView({ app }: { app: AppActions }) {
   const wishSet = useMemo(() => new Set(wishlist), [wishlist]);
 
   const searchQ = useDebounced(f.q, 200);
-  const filtered = useMemo(() => {
+  /** Cartas que passam em todos os filtros menos o status (para contar Tenho/Faltam/Quero). */
+  /**
+   * Um teste por filtro, para dar para ignorar um deles e saber quantas cartas cada opção
+   * deixaria (as que zerariam o resultado ficam desativadas no painel). Os de monstro
+   * (tipo, atributo, guardian star, nível, ATK) excluem magias e armadilhas.
+   */
+  const tests = useMemo(() => {
     const q = searchQ.trim().toLowerCase();
     const qNum = /^\d+$/.test(q) ? Number(q) : null;
-    const duelistId = f.duelist ? Number(f.duelist) : null;
-    const list = cards.filter((c) => {
-      const owned = !!collection[c.id];
-      if (f.status === "owned" && !owned) return false;
-      if (f.status === "missing" && owned) return false;
-      if (f.status === "wish" && !wishSet.has(c.id)) return false;
-      if (q) {
-        const hit =
-          qNum !== null
-            ? c.id === qNum
-            : matchesName(c, q);
-        if (!hit) return false;
+    return {
+      q: (c: Card) => !q || (qNum !== null ? c.id === qNum : matchesName(c, q)),
+      kind: (c: Card, v: string[] = f.kind) => !v.length || v.includes(kindOf(c)),
+      type: (c: Card, v: string[] = f.type) => !v.length || v.includes(c.type),
+      attribute: (c: Card, v: string[] = f.attribute) => !v.length || (isMonster(c) && v.includes(c.attribute ?? "")),
+      star: (c: Card, v: string[] = f.star) =>
+        !v.length || (isMonster(c) && (v.includes(c.gs1 ?? "") || v.includes(c.gs2 ?? ""))),
+      tcg: (c: Card, v = f.tcg) => !v || (v === "yes" ? !!c.tcgName : !c.tcgName),
+      level: (c: Card) =>
+        (!f.minLevel && !f.maxLevel) ||
+        (isMonster(c) && (c.level ?? 0) >= Number(f.minLevel || 0) && (c.level ?? 0) <= Number(f.maxLevel || 99)),
+      atk: (c: Card) => !f.minAtk || (isMonster(c) && (c.atk ?? 0) >= Number(f.minAtk)),
+      duelist: (c: Card, v = f.duelist) => !v || !!dropsByCard.get(c.id)?.some((d) => d.duelist === Number(v)),
+    };
+  }, [f.kind, f.type, f.attribute, f.star, f.tcg, f.minLevel, f.maxLevel, f.minAtk, f.duelist, searchQ]);
+  type TestKey = keyof typeof tests;
+  const passes = (c: Card, skip?: TestKey) =>
+    (Object.keys(tests) as TestKey[]).every((k) => k === skip || (tests[k] as (c: Card) => boolean)(c));
+
+  /** Cartas que passam em todos os filtros menos o status (para contar Tenho/Faltam/Quero). */
+  const base = useMemo(() => cards.filter((c) => passes(c)), [tests]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const statusOk = (c: Card) =>
+    f.status === "owned" ? !!collection[c.id] : f.status === "missing" ? !collection[c.id] : f.status === "wish" ? wishSet.has(c.id) : true;
+
+  /** Quantas cartas cada opção de cada select deixaria, com os outros filtros (e o status) aplicados. */
+  const facets = useMemo(() => {
+    const count = (key: "kind" | "type" | "attribute" | "star" | "tcg" | "duelist", values: string[]) => {
+      const pool = cards.filter((c) => statusOk(c) && passes(c, key));
+      const multi = key === "kind" || key === "type" || key === "attribute" || key === "star";
+      const test = tests[key] as (c: Card, v: string | string[]) => boolean;
+      return Object.fromEntries(values.map((v) => [v, pool.filter((c) => test(c, multi ? [v] : v)).length]));
+    };
+    return {
+      kind: count("kind", [...KINDS]),
+      type: count("type", MONSTER_TYPES),
+      attribute: count("attribute", ATTRIBUTES),
+      star: count("star", GUARDIAN_STARS),
+      tcg: count("tcg", ["yes", "no"]),
+      duelist: count("duelist", duelists.map((d) => String(d.id))),
+    };
+  }, [tests, f.status, collection, wishSet]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Os filtros de monstro não fazem sentido com categoria de magia/armadilha. */
+  const nonMonsterKind = f.kind.length > 0 && !f.kind.includes("Monstro");
+  const clearMore = () => setF((p) => ({ ...DEFAULT_FILTERS, q: p.q, status: p.status, sort: p.sort, desc: p.desc }));
+  /** Categoria de magia/armadilha limpa os filtros que só valem para monstros. */
+  const toggleKind = (k: string) =>
+    setF((p) => {
+      const kind = p.kind.includes(k) ? p.kind.filter((x) => x !== k) : [...p.kind, k];
+      return kind.length && !kind.includes("Monstro")
+        ? { ...p, kind, type: [], attribute: [], star: [], minLevel: "", maxLevel: "", minAtk: "" }
+        : { ...p, kind };
+    });
+  /** Liga/desliga um valor num filtro de vários valores. */
+  const toggleIn = (k: "type" | "attribute" | "star", v: string) =>
+    setF((p) => ({ ...p, [k]: p[k].includes(v) ? p[k].filter((x) => x !== v) : [...p[k], v] }));
+  /** Nível mín e máx não podem se cruzar: o outro acompanha. */
+  const setLevel = (k: "minLevel" | "maxLevel", v: string) =>
+    setF((p) => {
+      const n = { ...p, [k]: v };
+      const lo = Number(n.minLevel), hi = Number(n.maxLevel);
+      if (n.minLevel && n.maxLevel && lo > hi) {
+        if (k === "minLevel") n.maxLevel = v;
+        else n.minLevel = v;
       }
-      if (f.kind && kindOf(c) !== f.kind) return false;
-      if (f.type && c.type !== f.type) return false;
-      if (f.attribute && c.attribute !== f.attribute) return false;
-      if (f.star && c.gs1 !== f.star && c.gs2 !== f.star) return false;
-      if (f.tcg === "yes" && !c.tcgName) return false;
-      if (f.tcg === "no" && c.tcgName) return false;
-      if (f.minLevel && (c.level ?? 0) < Number(f.minLevel)) return false;
-      if (f.maxLevel && (c.level ?? 99) > Number(f.maxLevel)) return false;
-      if (f.minAtk && (!isMonster(c) || (c.atk ?? 0) < Number(f.minAtk))) return false;
-      if (duelistId !== null && !dropsByCard.get(c.id)?.some((d) => d.duelist === duelistId)) return false;
+      return n;
+    });
+
+  const statusCount = useMemo(() => {
+    const owned = base.filter((c) => collection[c.id]).length;
+    return { all: base.length, owned, missing: base.length - owned, wish: base.filter((c) => wishSet.has(c.id)).length };
+  }, [base, collection, wishSet]);
+
+  const filtered = useMemo(() => {
+    const list = base.filter((c) => {
+      const owned = !!collection[c.id];
+      if (f.status === "owned") return owned;
+      if (f.status === "missing") return !owned;
+      if (f.status === "wish") return wishSet.has(c.id);
       return true;
     });
     const dir = f.desc ? -1 : 1;
@@ -135,7 +243,7 @@ export function CollectionView({ app }: { app: AppActions }) {
       return dir * (av - bv) || a.id - b.id;
     });
     return list;
-  }, [f, searchQ, collection, wishSet]);
+  }, [base, f.status, f.sort, f.desc, collection, wishSet]);
 
   // "Ir para": não filtra, só rola até a carta (dentro do que está filtrado).
   const [jump, setJump] = useState("");
@@ -182,9 +290,13 @@ export function CollectionView({ app }: { app: AppActions }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const ownedInView = filtered.filter((c) => collection[c.id]).length;
-  const activeFilters = (Object.keys(DEFAULT_FILTERS) as (keyof Filters)[]).filter(
-    (k) => k !== "sort" && k !== "desc" && f[k] !== DEFAULT_FILTERS[k],
+  // filtros do painel (busca, status e ordenação ficam à vista na barra)
+  const moreActive = (Object.keys(DEFAULT_FILTERS) as (keyof Filters)[]).filter(
+    (k) => {
+      if (["q", "status", "sort", "desc"].includes(k)) return false;
+      const v = f[k];
+      return Array.isArray(v) ? v.length > 0 : v !== DEFAULT_FILTERS[k];
+    },
   ).length;
 
   const markAll = async (owned: boolean) => {
@@ -209,189 +321,106 @@ export function CollectionView({ app }: { app: AppActions }) {
 
   return (
     <div className="collection">
-      <aside className="filters">
-        <input
-          className="search"
-          placeholder="Nome (FM, TCG ou PT) ou nº…"
-          value={f.q}
-          onChange={(e) => set("q", e.target.value)}
-          autoFocus
-        />
-
-        <div className="seg">
-          {(
-            [
-              ["all", "Todas"],
-              ["owned", "Tenho"],
-              ["missing", "Faltam"],
-              ["wish", "★ Quero"],
-            ] as [Status, string][]
-          ).map(([v, label]) => (
-            <button key={v} className={f.status === v ? "active" : ""} onClick={() => set("status", v)}>
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <label>
-          Categoria
-          <select value={f.kind} onChange={(e) => set("kind", e.target.value)}>
-            <option value="">Todas</option>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {pt(k)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Tipo de monstro
-          <select value={f.type} onChange={(e) => set("type", e.target.value)}>
-            <option value="">Todos</option>
-            {[...MONSTER_TYPES].sort(byPt).map((t) => (
-              <option key={t} value={t}>
-                {pt(t)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="row2">
-          <label>
-            Atributo
-            <select value={f.attribute} onChange={(e) => set("attribute", e.target.value)}>
-              <option value="">Todos</option>
-              {[...ATTRIBUTES].sort(byPt).map((t) => (
-                <option key={t} value={t}>
-                  {pt(t)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Guardian Star
-            <select value={f.star} onChange={(e) => set("star", e.target.value)}>
-              <option value="">Todas</option>
-              {[...GUARDIAN_STARS].sort(byPt).map((t) => (
-                <option key={t} value={t}>
-                  {pt(t)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="row3">
-          <label>
-            Nível mín
-            <input type="number" min={1} max={12} value={f.minLevel} onChange={(e) => set("minLevel", e.target.value)} />
-          </label>
-          <label>
-            Nível máx
-            <input type="number" min={1} max={12} value={f.maxLevel} onChange={(e) => set("maxLevel", e.target.value)} />
-          </label>
-          <label>
-            ATK mín
-            <input type="number" step={100} value={f.minAtk} onChange={(e) => set("minAtk", e.target.value)} />
-          </label>
-        </div>
-        <label>
-          Dropada por
-          <select value={f.duelist} onChange={(e) => set("duelist", e.target.value)}>
-            <option value="">Qualquer duelista</option>
-            {duelists.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Existe no TCG
-          <select value={f.tcg} onChange={(e) => set("tcg", e.target.value as Filters["tcg"])}>
-            <option value="">Tanto faz</option>
-            <option value="yes">Sim</option>
-            <option value="no">Só no FM</option>
-          </select>
-        </label>
-        <div className="row2">
-          <label>
-            Ordenar
-            <select value={f.sort} onChange={(e) => set("sort", e.target.value as SortKey)}>
-              <option value="id">Nº</option>
-              <option value="name">Nome</option>
-              <option value="atk">ATK</option>
-              <option value="def">DEF</option>
-              <option value="level">Nível</option>
-            </select>
-          </label>
-          <label>
-            &nbsp;
-            <button className="ghost" onClick={() => set("desc", !f.desc)}>
-              {f.desc ? "↓ Desc" : "↑ Asc"}
-            </button>
-          </label>
-        </div>
-        {activeFilters > 0 && (
-          <button className="ghost" onClick={() => setF({ ...DEFAULT_FILTERS, sort: f.sort, desc: f.desc })}>
-            Limpar filtros ({activeFilters})
-          </button>
-        )}
-        <div className="bulk">
-          <button className="ghost" onClick={() => markAll(true)}>
-            Marcar filtradas
-          </button>
-          <button className="ghost" onClick={() => markAll(false)}>
-            Desmarcar filtradas
-          </button>
-        </div>
-      </aside>
-
       <section className="results">
-        <div className="results-head">
-          <span>
-            {filtered.length} cartas · {ownedInView} tenho · {filtered.length - ownedInView} faltam
-          </span>
-          <div className="seg view-toggle" role="group" aria-label="Visualização">
-            <button className={view === "grid" ? "active" : ""} onClick={() => setView("grid")} title="Grade, com filtros e ordenação">
-              ▦ Grade
-            </button>
-            <button className={view === "binder" ? "active" : ""} onClick={() => setView("binder")} title="Como na pasta: 3×3, frente e verso">
-              ▤ Pasta
-            </button>
-          </div>
-          {view === "binder" && <BinderFormatPicker value={app.state.binder} onChange={app.setBinder} />}
-          <div className="jump">
-            <input
-              ref={jumpRef}
-              type="search"
-              placeholder="Ir para carta… (nome ou nº)  /"
-              value={jump}
-              onChange={(e) => {
-                setJump(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                const n = matchesFor(jump).length; // sem esperar o debounce
-                const step =
-                  e.key === "ArrowDown" || (e.key === "Enter" && !e.shiftKey)
-                    ? 1
-                    : e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey)
-                      ? -1
-                      : 0;
-                if (step && n) {
-                  e.preventDefault();
-                  // se o debounce ainda não rodou, começa do primeiro resultado
-                  goTo(jump, jump === jumpQ ? (jumpIdx + step + n) % n : 0);
-                } else if (e.key === "Escape") {
-                  setJump("");
-                  e.currentTarget.blur();
-                }
-              }}
-              title="↓ ou Enter: próxima · ↑ ou Shift+Enter: anterior · Esc: limpar"
-            />
-            {jumpQ.trim() && (
-              <span className={`jump-count ${jumpMatches.length ? "" : "none"}`}>
-                {jumpMatches.length ? `${jumpIdx + 1}/${jumpMatches.length}` : "nenhuma nos filtros"}
+        <div className="results-head toolbar">
+          <div className="tb-row">
+            <div className="jump tb-jump">
+              <input
+                ref={jumpRef}
+                type="search"
+                placeholder="Ir para carta…  /"
+                value={jump}
+                onChange={(e) => {
+                  setJump(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  const n = matchesFor(jump).length; // sem esperar o debounce
+                  const step =
+                    e.key === "ArrowDown" || (e.key === "Enter" && !e.shiftKey)
+                      ? 1
+                      : e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey)
+                        ? -1
+                        : 0;
+                  if (step && n) {
+                    e.preventDefault();
+                    // se o debounce ainda não rodou, começa do primeiro resultado
+                    goTo(jump, jump === jumpQ ? (jumpIdx + step + n) % n : 0);
+                  } else if (e.key === "Escape") {
+                    setJump("");
+                    e.currentTarget.blur();
+                  }
+                }}
+                title="↓ ou Enter: próxima · ↑ ou Shift+Enter: anterior · Esc: limpar"
+              />
+              {jumpQ.trim() && (
+                <span className={`jump-count ${jumpMatches.length ? "" : "none"}`}>
+                  {jumpMatches.length ? `${jumpIdx + 1}/${jumpMatches.length}` : "nenhuma nos filtros"}
+                </span>
+              )}
+            </div>
+            <div className="seg view-toggle" role="group" aria-label="Visualização">
+              <button className={view === "grid" ? "active" : ""} onClick={() => setView("grid")} title="Grade, com filtros e ordenação">
+                ▦ Grade
+              </button>
+              <span className="view-pasta" ref={formatRef}>
+                <button
+                  className={view === "binder" ? "active" : ""}
+                  onClick={() => (view === "binder" ? setFormatOpen((o) => !o) : setView("binder"))}
+                  title={view === "binder" ? "Trocar o formato da página" : "Como na pasta: frente e verso"}
+                  aria-haspopup={view === "binder" ? "menu" : undefined}
+                  aria-expanded={view === "binder" ? formatOpen : undefined}
+                >
+                  ▤ Pasta
+                  {view === "binder" && (
+                    <>
+                      <span className="pasta-fmt">· {app.state.binder.rows * app.state.binder.cols}</span>
+                      <span className="pasta-caret" aria-hidden="true">▾</span>
+                    </>
+                  )}
+                </button>
+                {formatOpen && view === "binder" && (
+                  <div className="format-menu" role="menu" aria-label="Formato da página">
+                    {BINDER_PRESETS.map((l) => {
+                      const on = sameLayout(l, app.state.binder);
+                      return (
+                        <button
+                          key={`${l.rows}x${l.cols}`}
+                          role="menuitemradio"
+                          aria-checked={on}
+                          className={on ? "on" : ""}
+                          onClick={() => {
+                            app.setBinder(l);
+                            setFormatOpen(false);
+                          }}
+                        >
+                          <span className="bf-grid" style={{ gridTemplateColumns: `repeat(${l.cols}, 1fr)` }} aria-hidden>
+                            {Array.from({ length: l.rows * l.cols }, (_, k) => (
+                              <i key={k} />
+                            ))}
+                          </span>
+                          {binderLabel(l)}
+                          {on && <span className="fm-check" aria-hidden="true">✓</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </span>
-            )}
+            </div>
+            <div className="seg tb-status">
+              {(
+                [
+                  ["all", "Todas"],
+                  ["owned", "Tenho"],
+                  ["missing", "Faltam"],
+                  ["wish", "★"],
+                ] as [Status, string][]
+              ).map(([v, label]) => (
+                <button key={v} className={f.status === v ? "active" : ""} onClick={() => set("status", v)}>
+                  {label} <span className="seg-count">{statusCount[v]}</span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
         {view === "binder" ? (
@@ -410,6 +439,7 @@ export function CollectionView({ app }: { app: AppActions }) {
             const qty = collection[c.id] ?? 0;
             return (
               <div key={c.id} id={`tile-${c.id}`} className={`tile ${qty ? "owned" : ""} ${flashId === c.id ? "flash" : ""}`}>
+                <ExpandButton onClick={() => setSelected(c)} name={c.name} />
                 <button className="tile-img" onClick={() => clickTile(c)} title={c.tcgName ?? c.name}>
                   <img src={imageUrl(c.id)} alt={c.name} loading="lazy" />
                   {qty > 1 && <span className="qty">×{qty}</span>}
@@ -435,6 +465,137 @@ export function CollectionView({ app }: { app: AppActions }) {
         </div>
         )}
       </section>
+
+      {!drawerOpen && (
+        <aside className="filters-rail" aria-label="Filtros (recolhidos)">
+          <button className="rail-btn" onClick={() => setDrawerOpen(true)} aria-label="Mostrar filtros" title="Mostrar filtros">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 5h16l-6 8v5l-4 2v-7z" />
+            </svg>
+            {moreActive > 0 && <span className="tb-badge">{moreActive}</span>}
+          </button>
+          {moreActive > 0 && (
+            <button className="rail-clear" onClick={clearMore} aria-label="Limpar filtros" title="Limpar filtros">
+              ×
+            </button>
+          )}
+        </aside>
+      )}
+      {drawerOpen && (
+        <aside id="filters-drawer" className="filters-drawer" aria-label="Filtros e ordenação">
+          <header>
+            <b>
+              Filtros {moreActive > 0 && <span className="tb-badge">{moreActive}</span>}
+            </b>
+            <button className="sb-toggle" onClick={() => setDrawerOpen(false)} aria-label="Recolher filtros" title="Recolher filtros">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </button>
+          </header>
+          <div className="fd-body">
+            {view === "grid" && (
+              <section>
+                <h3>Ordenar</h3>
+                <div className="fd-sort">
+                  <select value={f.sort} onChange={(e) => set("sort", e.target.value as SortKey)} aria-label="Ordenar por">
+                    <option value="id">Nº</option>
+                    <option value="name">Nome</option>
+                    <option value="atk">ATK</option>
+                    <option value="def">DEF</option>
+                    <option value="level">Nível</option>
+                  </select>
+                  <button className="tb-btn icon" onClick={() => set("desc", !f.desc)} aria-label={f.desc ? "Decrescente" : "Crescente"} title={f.desc ? "Decrescente" : "Crescente"}>
+                    {f.desc ? "↓" : "↑"}
+                  </button>
+                </div>
+              </section>
+            )}
+            <section>
+              <h3>Categoria</h3>
+              <div className="fd-chips">
+                {KINDS.map((k) => (
+                  <FacetChip key={k} label={pt(k)} icon={kindIcon(k)} count={facets.kind[k]} on={f.kind.includes(k)} onClick={() => toggleKind(k)} />
+                ))}
+              </div>
+            </section>
+            <section className={nonMonsterKind ? "off" : ""}>
+              <h3>Tipo de monstro</h3>
+              <div className="fd-chips">
+                {[...MONSTER_TYPES].sort(byPt).map((t) => (
+                  <FacetChip key={t} label={pt(t)} icon={`/icons/types/${encodeURIComponent(t)}.png`} count={facets.type[t]} on={f.type.includes(t)} disabled={nonMonsterKind} onClick={() => toggleIn("type", t)} />
+                ))}
+              </div>
+            </section>
+            <section className={nonMonsterKind ? "off" : ""}>
+              <h3>Atributo</h3>
+              <div className="fd-chips">
+                {[...ATTRIBUTES].sort(byPt).map((a) => (
+                  <FacetChip key={a} label={pt(a)} icon={`/icons/attributes/${a}.jpg`} round count={facets.attribute[a]} on={f.attribute.includes(a)} disabled={nonMonsterKind} onClick={() => toggleIn("attribute", a)} />
+                ))}
+              </div>
+            </section>
+            <section className={nonMonsterKind ? "off" : ""}>
+              <h3>Guardian Star</h3>
+              <div className="fd-chips">
+                {[...GUARDIAN_STARS].sort(byPt).map((g) => (
+                  <FacetChip key={g} label={pt(g)} symbol={STAR_SYMBOL[g]} count={facets.star[g]} on={f.star.includes(g)} disabled={nonMonsterKind} onClick={() => toggleIn("star", g)} />
+                ))}
+              </div>
+            </section>
+            <section className={nonMonsterKind ? "off" : ""}>
+              <h3>Nível e ATK</h3>
+              <div className="fd-nums">
+                <label>
+                  Nível mín
+                  <input type="number" min={1} max={f.maxLevel || 12} disabled={nonMonsterKind} value={f.minLevel} onChange={(e) => setLevel("minLevel", e.target.value)} />
+                </label>
+                <label>
+                  Nível máx
+                  <input type="number" min={f.minLevel || 1} max={12} disabled={nonMonsterKind} value={f.maxLevel} onChange={(e) => setLevel("maxLevel", e.target.value)} />
+                </label>
+                <label>
+                  ATK mín
+                  <input type="number" min={0} step={100} disabled={nonMonsterKind} value={f.minAtk} onChange={(e) => set("minAtk", e.target.value)} />
+                </label>
+              </div>
+            </section>
+            <section>
+              <h3>Dropada por</h3>
+              <select className="fd-select" value={f.duelist} onChange={(e) => set("duelist", e.target.value)}>
+                <option value="">Qualquer duelista</option>
+                {duelists.map((d) => (
+                  <FacetOption key={d.id} value={String(d.id)} label={d.name} count={facets.duelist[String(d.id)]} current={f.duelist} />
+                ))}
+              </select>
+            </section>
+            <section>
+              <h3>Existe no TCG</h3>
+              <div className="fd-chips">
+                <FacetChip label="Sim" count={facets.tcg.yes} on={f.tcg === "yes"} onClick={() => set("tcg", f.tcg === "yes" ? "" : "yes")} />
+                <FacetChip label="Só no FM" count={facets.tcg.no} on={f.tcg === "no"} onClick={() => set("tcg", f.tcg === "no" ? "" : "no")} />
+              </div>
+            </section>
+            {nonMonsterKind && <p className="hint">Tipo, atributo, guardian star, nível e ATK só valem para monstros.</p>}
+            <section className="fd-bulk">
+              <button className="link-btn" onClick={() => markAll(true)}>
+                Marcar filtradas
+              </button>
+              <button className="link-btn" onClick={() => markAll(false)}>
+                Desmarcar filtradas
+              </button>
+            </section>
+          </div>
+          <footer>
+            <button className="ghost" onClick={clearMore} disabled={!moreActive}>
+              Limpar
+            </button>
+            <span className="fd-total">
+              {filtered.length} {filtered.length === 1 ? "carta" : "cartas"}
+            </span>
+          </footer>
+        </aside>
+      )}
 
       {selected && <CardModal card={selected} app={app} onClose={() => setSelected(null)} />}
     </div>
@@ -472,14 +633,13 @@ type BinderProps = {
 /** A pasta: sempre na ordem de número; o que não passa nos filtros fica apagado. */
 function BinderView({ filtered, collection, wishSet, flashId, onToggle, onInfo, layout }: BinderProps) {
   const per = layout.rows * layout.cols;
-  const allSpreads = useMemo(() => binderSpreads(layout), [layout]);
   const visible = useMemo(() => new Set(filtered.map((c) => c.id)), [filtered]);
   const filtering = filtered.length < cards.length;
+  // Com filtro, a pasta é montada só com as cartas filtradas, em ordem de número.
+  const list = useMemo(() => (filtering ? [...filtered].sort((a, b) => a.id - b.id) : cards), [filtered, filtering]);
   const pageCards = (page: number) =>
-    Array.from({ length: per }, (_, i) => cards.find((c) => c.id === (page - 1) * per + i + 1) ?? null);
-  const spreads = filtering
-    ? allSpreads.filter((sp) => sp.some((p) => p && pageCards(p).some((c) => c && visible.has(c.id))))
-    : allSpreads;
+    Array.from({ length: per }, (_, i) => list[(page - 1) * per + i] ?? null);
+  const spreads = useMemo(() => binderSpreads(layout, list.length), [layout, list.length]);
 
   // Navegação horizontal: uma abertura por vez, como folhear a pasta.
   const trackRef = useRef<HTMLDivElement>(null);
@@ -500,7 +660,7 @@ function BinderView({ filtered, collection, wishSet, flashId, onToggle, onInfo, 
     // filtros ou formato mudaram: volta ao começo
     trackRef.current?.scrollTo({ left: 0 });
     setIdx(0);
-  }, [count, layout]);
+  }, [count, layout, list]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) return;
@@ -516,11 +676,13 @@ function BinderView({ filtered, collection, wishSet, flashId, onToggle, onInfo, 
   if (!count) return <div className="hint">Nenhuma carta com esses filtros.</div>;
 
   // Largura que faz a abertura inteira caber na altura da janela (cartas ~0,69 de proporção).
-  const spreadMax = `min(980px, calc((100vh - 330px) * ${((2 * layout.cols) / (layout.rows * 1.45)).toFixed(3)} + 60px))`;
+  const spreadMax = `min(980px, calc((100vh - 260px) * ${((2 * layout.cols) / (layout.rows * 1.45)).toFixed(3)} + 60px))`;
+  // A área da pasta tem a largura do formato mais largo: trocar de formato não mexe nas setas nem no seletor.
+  const viewMax = `min(980px, calc((100vh - 260px) * ${Math.max(...BINDER_PRESETS.map((l) => (2 * l.cols) / (l.rows * 1.45))).toFixed(3)} + 60px))`;
 
   const at = Math.min(idx, count - 1);
 
-  const totalPages = Math.ceil(cards.length / per);
+  const totalPages = Math.ceil(list.length / per);
   const goPage = (page: number) => {
     const i = spreads.findIndex((sp) => sp.includes(page));
     if (i >= 0) goSpread(i);
@@ -530,7 +692,14 @@ function BinderView({ filtered, collection, wishSet, flashId, onToggle, onInfo, 
 
   return (
     <div className="binder-wrap">
-    <div className="binder-view" style={{ maxWidth: `calc(${spreadMax} + 192px)` }}>
+      {filtering && (
+        <p className="binder-note">
+          Pasta montada só com as {list.length} cartas filtradas. As páginas aqui não são as da sua pasta; passe o mouse
+          numa carta para ver onde ela fica de verdade.
+        </p>
+      )}
+    <div className="binder-view" style={{ maxWidth: `calc(${viewMax} + 240px)` }}>
+
       <button
         className={`binder-arrow first ${at === 0 ? "hidden" : ""}`}
         onClick={() => goSpread(0)}
@@ -638,7 +807,7 @@ function PageJump({ current, total, onGo }: { current: number[]; total: number; 
 }
 
 function BinderPage({
-  page, slots, visible, filtering, collection, wishSet, flashId, onToggle, layout,
+  page, slots, visible, filtering, collection, wishSet, flashId, onToggle, onInfo, layout,
 }: Omit<BinderProps, "filtered"> & { page: number; slots: (Card | null)[]; visible: Set<number>; filtering: boolean }) {
   const real = slots.filter(Boolean) as Card[];
   const owned = real.filter((c) => collection[c.id]).length;
@@ -664,13 +833,18 @@ function BinderPage({
               id={`tile-${c.id}`}
               className={`bslot ${qty ? "owned" : ""} ${dim ? "dim" : ""} ${flashId === c.id ? "flash" : ""}`}
             >
-              <button className="bslot-img" onClick={() => onToggle(c)} title={`#${String(c.id).padStart(3, "0")} ${c.name}`}>
+              <button
+                className="bslot-img"
+                onClick={() => onToggle(c)}
+                title={`#${String(c.id).padStart(3, "0")} ${c.name}${filtering ? ` · na sua pasta: ${binderShort(c.id, layout)}` : ""}`}
+              >
                 <img src={imageUrl(c.id)} alt={c.name} loading="lazy" />
               </button>
               <span className="bslot-num">#{String(c.id).padStart(3, "0")}</span>
               {qty > 0 && <span className="owned-badge">✓</span>}
               {qty > 1 && <span className="qty">×{qty}</span>}
               {wishSet.has(c.id) && <span className="bslot-wish">★</span>}
+              <ExpandButton onClick={() => onInfo(c)} name={c.name} />
             </div>
           );
         })}
@@ -679,31 +853,60 @@ function BinderPage({
   );
 }
 
-/** Escolha do formato da página da pasta: um mini-grid por opção. */
-function BinderFormatPicker({ value, onChange }: { value: BinderLayout; onChange: (l: BinderLayout) => void }) {
+
+/** Opção de filtro com a contagem; desativada se zeraria o resultado (a escolhida fica sempre ativa). */
+function FacetOption({ value, label, count, current }: { value: string; label: string; count: number; current: string }) {
   return (
-    <div className="binder-format" role="radiogroup" aria-label="Formato da página da pasta">
-      <span>Pasta</span>
-      {BINDER_PRESETS.map((l) => {
-        const on = sameLayout(l, value);
-        return (
-          <button
-            key={`${l.rows}x${l.cols}`}
-            role="radio"
-            aria-checked={on}
-            className={on ? "on" : ""}
-            onClick={() => onChange(l)}
-            title={binderLabel(l)}
-          >
-            <span className="bf-grid" style={{ gridTemplateColumns: `repeat(${l.cols}, 1fr)` }} aria-hidden>
-              {Array.from({ length: l.rows * l.cols }, (_, k) => (
-                <i key={k} />
-              ))}
-            </span>
-            <span className="bf-count">{l.rows * l.cols}</span>
-          </button>
-        );
-      })}
-    </div>
+    <option value={value} disabled={count === 0 && value !== current}>
+      {label} ({count})
+    </option>
+  );
+}
+
+const STAR_SYMBOL: Record<string, string> = {
+  Sun: "☉", Moon: "☽", Mercury: "☿", Venus: "♀", Mars: "♂", Jupiter: "♃", Saturn: "♄", Uranus: "♅", Neptune: "♆", Pluto: "♇",
+};
+const kindIcon = (k: string) => (k === "Monstro" ? undefined : `/icons/types/${k}.png`);
+
+/** Chip de filtro com ícone (ou símbolo) e contagem; desativado se zeraria o resultado. */
+function FacetChip({
+  label, count, on, onClick, icon, symbol, round, disabled,
+}: { label: string; count: number; on: boolean; onClick: () => void; icon?: string; symbol?: string; round?: boolean; disabled?: boolean }) {
+  const off = disabled || (count === 0 && !on);
+  return (
+    <button className={`fchip ${on ? "on" : ""}`} onClick={onClick} disabled={off} aria-pressed={on}>
+      {icon && (
+        <img
+          src={icon}
+          alt=""
+          className={round ? "round" : ""}
+          onError={(e) => {
+            e.currentTarget.style.display = "none";
+          }}
+        />
+      )}
+      {symbol && <span className="fchip-sym" aria-hidden="true">{symbol}</span>}
+      {label}
+      <small>{count}</small>
+    </button>
+  );
+}
+
+/** Abre os detalhes da carta. Aparece ao passar o mouse (sempre visível no toque). */
+function ExpandButton({ onClick, name }: { onClick: () => void; name: string }) {
+  return (
+    <button
+      className="expand-btn"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      aria-label={`Ver detalhes de ${name}`}
+      title="Ver detalhes"
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+      </svg>
+    </button>
   );
 }

@@ -4,8 +4,9 @@ import { artStatus, type ArtStatus } from "../myp/artKey";
 import { buildScannerScript } from "../myp/scanner";
 import { CONDITIONS, compareListings, conditionCode, matchesPrefs, rarityRank, type MypPrefs } from "../myp/prefs";
 import type { MypListing, ScanQuery, ScanResult } from "../myp/types";
-import type { MypScan, PendingScan } from "../storage";
+import type { MypScan } from "../storage";
 import type { AppActions } from "../useAppState";
+import { useToast } from "./Toast";
 
 type Scope = "missing" | "wish";
 type Mode = "all" | "store";
@@ -13,6 +14,7 @@ type Mode = "all" | "store";
 const MODE_KEY = "fm-collection:myp-mode";
 /** Máximo de cartas que o "comprar por lista" da MYP aceita de uma vez. */
 const MYP_LIST_LIMIT = 100;
+const NL = String.fromCharCode(10);
 
 const brl = (n: number | null) =>
   n == null ? "?" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -129,15 +131,14 @@ function AllStores({ app }: { app: AppActions }) {
     return { total: target.length, lines: lines.length, parts, fmOnly, merged: target.length - fmOnly.length - lines.length };
   }, [collection, wishlist, scope]);
 
-  const [copied, setCopied] = useState<Set<number>>(new Set());
-  useEffect(() => setCopied(new Set()), [list]); // a lista mudou: as partes mudaram
-  const next = list.parts.findIndex((_, i) => !copied.has(i));
-
+  const toast = useToast();
+  /** Copia só aquela parte (até 100 linhas) e avisa. */
   const copyPart = async (i: number) => {
-    const text = list.parts[i].map((l) => l.text).join("\n");
+    const part = list.parts[i];
+    const text = part.map((l) => l.text).join(NL);
     try {
       await navigator.clipboard.writeText(text);
-      setCopied((s) => new Set(s).add(i));
+      toast(`Parte ${i + 1} copiada (${part.length} cartas)`);
     } catch {
       prompt("Copie a lista abaixo:", text);
     }
@@ -170,33 +171,26 @@ function AllStores({ app }: { app: AppActions }) {
 
         {list.parts.length > 0 ? (
           <>
-            <div className="parts-progress">
-              <div className="parts-progress-text">
-                <span>
-                  {list.parts.length} {list.parts.length === 1 ? "parte" : "partes"} de até {MYP_LIST_LIMIT} cartas
-                  (limite da MYP)
-                </span>
-                <span>
-                  {copied.size} de {list.parts.length} copiadas
-                </span>
-              </div>
-              <div className="bar">
-                <div style={{ width: `${(copied.size / list.parts.length) * 100}%` }} />
-              </div>
-            </div>
+            <p className="parts-info">
+              {list.parts.length === 1
+                ? "Clique para copiar a lista."
+                : `A MYP aceita até ${MYP_LIST_LIMIT} cartas por vez: clique numa parte para copiar só ela.`}
+            </p>
             <div className="parts">
               {list.parts.map((part, i) => {
                 const from = i * MYP_LIST_LIMIT + 1;
                 const to = from + part.length - 1;
-                const done = copied.has(i);
-                const isNext = i === next;
                 return (
-                  <button key={i} className={`part ${done ? "done" : isNext ? "next" : ""}`} onClick={() => copyPart(i)}>
+                  <button key={i} className="part" onClick={() => copyPart(i)} title={`Copiar as cartas ${from} a ${to}`}>
                     <b>
-                      {done ? "✓ " : isNext ? "Copiar " : ""}Parte {i + 1} · {from}–{to}
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <rect x="9" y="9" width="11" height="11" rx="2" />
+                        <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+                      </svg>
+                      Parte {i + 1} · {from}–{to}
                     </b>
                     <span>
-                      {isNext && !done ? "próxima" : `${part[0].name} … ${part[part.length - 1].name}`}
+                      {part[0].name} … {part[part.length - 1].name}
                     </span>
                   </button>
                 );
@@ -242,11 +236,10 @@ function AllStores({ app }: { app: AppActions }) {
 function OneStore({ app }: { app: AppActions }) {
   const { scans, pendingScans, mypPrefs: prefs } = app.state;
   const [active, setActive] = useState<string>(scans[0]?.store ?? "");
-  const [scanning, setScanning] = useState(false); // faixa aberta para escolher a loja
+  const [scanning, setScanning] = useState(false); // formulário de novo scan aberto
   const [pasteFor, setPasteFor] = useState<string | null>(null);
   const scan = scans.find((s) => s.store === active) ?? scans[0];
-  const pending = pendingScans[0];
-  const showStrip = scanning || !!pending || (!scans.length && !pending);
+  const showForm = scanning || (!scans.length && !pendingScans.length);
 
   return (
     <div className="one-store">
@@ -271,11 +264,11 @@ function OneStore({ app }: { app: AppActions }) {
           <span key={`p-${p.store}`} className="store-chip pending">
             <button onClick={() => setPasteFor(p.store)} title="Colar o resultado deste scan">
               <i className="dot" aria-hidden="true" />
-              {p.store} <small>· aguardando resultado</small>
+              {p.store} <small>· aguardando</small>
             </button>
           </span>
         ))}
-        {!pending && !scanning && scans.length > 0 && (
+        {!showForm && (
           <button className="store-chip add" onClick={() => setScanning(true)}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
@@ -290,17 +283,8 @@ function OneStore({ app }: { app: AppActions }) {
         )}
       </div>
 
-      {showStrip && (
-        <ScanStrip
-          app={app}
-          pending={pending}
-          onCancel={() => {
-            if (pending) app.cancelPending(pending.store);
-            setScanning(false);
-          }}
-          onPaste={(store) => setPasteFor(store)}
-        />
-      )}
+      {showForm && <NewScanForm app={app} onDone={() => setScanning(false)} canClose={scans.length > 0 || pendingScans.length > 0} />}
+      {pendingScans.length > 0 && <PendingPanel app={app} onPaste={setPasteFor} />}
 
       {scan ? (
         <>
@@ -308,13 +292,13 @@ function OneStore({ app }: { app: AppActions }) {
           <ScanTable key={scan.store} scan={scan} prefs={prefs} app={app} />
         </>
       ) : (
-        pending && (
+        pendingScans.length > 0 && (
           <div className="waiting">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="M12 7v5l3 2" />
             </svg>
-            <span>Os anúncios da {pending.store} aparecem aqui quando você colar o resultado.</span>
+            <span>Os anúncios aparecem aqui quando você colar o resultado de uma loja.</span>
           </div>
         )
       )}
@@ -326,7 +310,6 @@ function OneStore({ app }: { app: AppActions }) {
           onClose={() => setPasteFor(null)}
           onImported={(store) => {
             setPasteFor(null);
-            setScanning(false);
             setActive(store);
           }}
         />
@@ -335,126 +318,122 @@ function OneStore({ app }: { app: AppActions }) {
   );
 }
 
-/** Faixa do scan: escolhe a loja e copia o script; depois mostra os 3 passos e "Colar resultado". */
-function ScanStrip({
-  app, pending, onCancel, onPaste,
-}: { app: AppActions; pending?: PendingScan; onCancel: () => void; onPaste: (store: string) => void }) {
-  const { collection, wishlist, mypPrefs: prefs } = app.state;
+/** Buscas do script (uma por nome do TCG) para as cartas que faltam ou só as ★. */
+function queriesFor(app: AppActions, sc: Scope): ScanQuery[] {
+  const byName = new Map<string, number[]>();
+  for (const c of missingCards(app.state.collection, app.state.wishlist, sc)) {
+    const q = c.tcgName ?? c.name;
+    byName.set(q, [...(byName.get(q) ?? []), c.id]);
+  }
+  return [...byName].map(([q, fmIds]) => ({ q, fmIds }));
+}
+async function copyScanScript(app: AppActions, sc: Scope) {
+  const text = buildScannerScript(queriesFor(app, sc), app.state.mypPrefs, artPrints);
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    prompt("Copie o script abaixo:", text);
+  }
+}
+/** ~1 s de intervalo + tempo da requisição por busca (scanner.ts); pausas por 429 somam mais. */
+const scanMinutes = (n: number) => Math.ceil((n * 1.6) / 60);
+
+/** Novo scan: escolhe a loja e o escopo e copia o script. Pode haver vários ao mesmo tempo. */
+function NewScanForm({ app, onDone, canClose }: { app: AppActions; onDone: () => void; canClose: boolean }) {
   const [storeText, setStoreText] = useState("");
-  const [scope, setScope] = useState<Scope>(pending?.scope ?? "missing");
-  const [copiedAgain, setCopiedAgain] = useState(false);
+  const [scope, setScope] = useState<Scope>("missing");
+  const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!pending) inputRef.current?.focus();
-  }, [pending]);
-
-  const queriesFor = (sc: Scope): ScanQuery[] => {
-    const byName = new Map<string, number[]>();
-    for (const c of missingCards(collection, wishlist, sc)) {
-      const q = c.tcgName ?? c.name;
-      byName.set(q, [...(byName.get(q) ?? []), c.id]);
-    }
-    return [...byName].map(([q, fmIds]) => ({ q, fmIds }));
-  };
-  const queries = useMemo(() => queriesFor(scope), [collection, wishlist, scope]); // eslint-disable-line react-hooks/exhaustive-deps
-  const minutes = Math.ceil((queries.length * 1.6) / 60); // ~1 s de intervalo + requisição (scanner.ts)
-
-  const copyScript = async (sc: Scope) => {
-    const text = buildScannerScript(queriesFor(sc), prefs, artPrints);
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      prompt("Copie o script abaixo:", text);
-      return true;
-    }
-  };
+  useEffect(() => inputRef.current?.focus(), []);
+  const queries = useMemo(() => queriesFor(app, scope), [app.state.collection, app.state.wishlist, scope]); // eslint-disable-line react-hooks/exhaustive-deps
+  const store = storeFromInput(storeText);
+  const already = app.state.pendingScans.some((p) => p.store.toLowerCase() === store.toLowerCase());
 
   const start = async () => {
-    const store = storeFromInput(storeText);
     if (!store || !queries.length) return;
-    await copyScript(scope);
+    await copyScanScript(app, scope);
     app.startPending({ store, startedAt: new Date().toISOString(), scope });
+    toast(`Script da ${store} copiado: cole no console da loja`);
+    setStoreText("");
+    onDone();
   };
 
-  if (!pending)
-    return (
-      <form
-        className="scan-strip"
-        onSubmit={(e) => {
-          e.preventDefault();
-          start();
-        }}
-      >
-        <label className="strip-store">
-          Loja
-          <input
-            ref={inputRef}
-            value={storeText}
-            onChange={(e) => setStoreText(e.target.value)}
-            placeholder="mypcards.com/NomeDaLoja ou só o nome"
-          />
-        </label>
-        <div className="seg small" role="group" aria-label="Quais cartas buscar">
-          <button type="button" className={scope === "missing" ? "active" : ""} onClick={() => setScope("missing")}>
-            Todas que faltam
-          </button>
-          <button type="button" className={scope === "wish" ? "active" : ""} onClick={() => setScope("wish")}>
-            Só ★
-          </button>
-        </div>
-        <span className="hint">
-          {queries.length} buscas · ~{minutes} min
-        </span>
-        <button type="submit" className="primary" disabled={!storeFromInput(storeText) || !queries.length}>
-          Copiar script
-        </button>
-        <button type="button" className="strip-x" aria-label="Fechar" onClick={onCancel}>
-          ×
-        </button>
-      </form>
-    );
-
   return (
-    <>
-      <section className="scan-strip" aria-label={`Escanear ${pending.store}`}>
-        <ol className="strip-steps">
-          <li className="done">
-            <span>✓</span>Script copiado
-          </li>
-          <li className="now">
-            <span>2</span>Cole no console da{" "}
-            <a href={`https://mypcards.com/${pending.store}`} target="_blank" rel="noreferrer">
-              {pending.store} ↗
-            </a>{" "}
-            (<kbd>F12</kbd>)
-          </li>
-          <li>
-            <span>3</span>Terminou? Copie o resultado lá e clique em Colar resultado
-          </li>
-        </ol>
-        <button
-          className="link-btn"
-          onClick={async () => {
-            await copyScript(pending.scope);
-            setCopiedAgain(true);
-            setTimeout(() => setCopiedAgain(false), 2000);
-          }}
-        >
-          {copiedAgain ? "✓ copiado" : "Copiar script de novo"}
+    <form
+      className="scan-strip"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start();
+      }}
+    >
+      <label className="strip-store">
+        Loja
+        <input ref={inputRef} value={storeText} onChange={(e) => setStoreText(e.target.value)} placeholder="mypcards.com/NomeDaLoja ou só o nome" />
+      </label>
+      <div className="seg small" role="group" aria-label="Quais cartas buscar">
+        <button type="button" className={scope === "missing" ? "active" : ""} onClick={() => setScope("missing")}>
+          Todas que faltam
         </button>
-        <button className="primary" onClick={() => onPaste(pending.store)}>
-          Colar resultado
+        <button type="button" className={scope === "wish" ? "active" : ""} onClick={() => setScope("wish")}>
+          Só ★
         </button>
-        <button className="strip-x" aria-label={`Cancelar o scan da ${pending.store}`} onClick={onCancel}>
+      </div>
+      <span className="hint">
+        {already ? "já aguardando: copia o script de novo" : `${queries.length} buscas · ~${scanMinutes(queries.length)} min`}
+      </span>
+      <button type="submit" className="primary" disabled={!store || !queries.length}>
+        Copiar script
+      </button>
+      {canClose && (
+        <button type="button" className="strip-x" aria-label="Fechar" onClick={onDone}>
           ×
         </button>
-      </section>
-      <p className="strip-note">
-        Leva uns {minutes} min. Pode usar a coleção ou fechar o app enquanto isso; a faixa e o chip continuam aqui até
-        você colar. Se o Chrome bloquear a colagem no console, digite <code>allow pasting</code> antes.
+      )}
+    </form>
+  );
+}
+
+/** Scans aguardando resultado: um por loja, cada um rodando na aba da sua loja. */
+function PendingPanel({ app, onPaste }: { app: AppActions; onPaste: (store: string) => void }) {
+  const toast = useToast();
+  const pending = app.state.pendingScans;
+  return (
+    <section className="pending-panel" aria-label="Scans aguardando resultado">
+      <p className="pending-how">
+        Em cada loja: abra, aperte <kbd>F12</kbd> → Console, cole o script e Enter. Quando o painel terminar, clique em{" "}
+        <b>Copiar resultado</b> lá e em <b>Colar resultado</b> aqui. Dá para rodar várias lojas ao mesmo tempo, cada uma
+        na sua aba. Se o Chrome bloquear a colagem, digite <code>allow pasting</code> antes.
       </p>
-    </>
+      <ul>
+        {pending.map((p) => (
+          <li key={p.store}>
+            <i className="dot" aria-hidden="true" />
+            <a href={`https://mypcards.com/${p.store}`} target="_blank" rel="noreferrer">
+              {p.store} ↗
+            </a>
+            <small>
+              {p.scope === "wish" ? "só ★" : "todas que faltam"} · script copiado {ago(p.startedAt)}
+            </small>
+            <span className="grow" />
+            <button
+              className="link-btn"
+              onClick={async () => {
+                await copyScanScript(app, p.scope);
+                toast(`Script da ${p.store} copiado`);
+              }}
+            >
+              Copiar script de novo
+            </button>
+            <button className="primary" onClick={() => onPaste(p.store)}>
+              Colar resultado
+            </button>
+            <button className="strip-x" aria-label={`Cancelar o scan da ${p.store}`} onClick={() => app.cancelPending(p.store)}>
+              ×
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -526,6 +505,12 @@ function PasteModal({
                   </small>
                 </div>
               </div>
+              {ok.r.store.toLowerCase() !== store.toLowerCase() && (
+                <p className="paste-warn">
+                  Este resultado é da <b>{ok.r.store}</b>, não da {store}. Ele vai entrar como {ok.r.store}
+                  {app.state.pendingScans.some((p) => p.store.toLowerCase() === ok.r.store.toLowerCase()) ? " e resolver o scan pendente dela" : ""}; a {store} continua aguardando.
+                </p>
+              )}
               {ok.old && <p className="hint">Substitui o scan da {ok.old.store} de {ago(ok.old.scannedAt)}.</p>}
             </>
           )}
@@ -540,7 +525,6 @@ function PasteModal({
             onClick={() => {
               if (!ok) return;
               app.addScan({ store: ok.r.store, scannedAt: ok.r.scannedAt, listings: ok.r.listings });
-              if (ok.r.store.toLowerCase() !== store.toLowerCase()) app.cancelPending(store);
               onImported(ok.r.store);
             }}
           >
@@ -630,7 +614,7 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
   const [bestOnly, setBestOnly] = useState(true);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<Sort>({ key: "card", dir: 1 });
-  const [copied, setCopied] = useState<"myp" | "links" | null>(null);
+  const toast = useToast();
 
   /** Anúncios por carta que falta (já filtrados por estado, preço e arte), do melhor para o pior. */
   const { groups, altOut } = useMemo(() => {
@@ -698,8 +682,7 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
   const copy = async (which: "myp" | "links", text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(which);
-      setTimeout(() => setCopied((c) => (c === which ? null : c)), 2500);
+      toast(which === "myp" ? `Lista MYP copiada (${pickedList.length} cartas)` : `Lista com links copiada (${pickedList.length} anúncios)`);
     } catch {
       prompt("Copie o texto abaixo:", text);
     }
@@ -812,10 +795,10 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
               limpar
             </button>
             <button className="ghost" onClick={copyLinks}>
-              {copied === "links" ? "✓ Copiado" : "Copiar com links"}
+              Copiar com links
             </button>
             <button className="primary" onClick={copyMypList}>
-              {copied === "myp" ? `✓ Copiado (${pickedList.length})` : "Copiar lista MYP"}
+              Copiar lista MYP
             </button>
           </div>
         </footer>

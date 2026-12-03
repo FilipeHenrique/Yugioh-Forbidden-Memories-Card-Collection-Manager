@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "fetch-data": "node scripts/fetch-fm-db.ts --images",
     "fetch-art": "node scripts/fetch-art-prints.ts",
-    "start": "node --env-file-if-exists=.env.production server/index.ts"
+    "start": "node --env-file-if-exists=.env.production server/index.ts",
+    "fetch-icons": "node scripts/fetch-fm-db.ts --icons-only"
   },
   "dependencies": {
     "react": "^19.3.1",

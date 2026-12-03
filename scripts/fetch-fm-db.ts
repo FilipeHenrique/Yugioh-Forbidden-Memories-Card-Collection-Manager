@@ -19,6 +19,7 @@ const BASE = "https://yugioh-fm-db.pages.dev/";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const OUT_JSON = path.join(ROOT, "src/data/fm-db.json");
 const OUT_IMG = path.join(ROOT, "public/cards");
+const OUT_ICONS = path.join(ROOT, "public/icons");
 
 const args = process.argv.slice(2);
 const withImages = args.includes("--images");
@@ -122,7 +123,38 @@ async function ptNames(): Promise<{ byPassword: Map<string, string>; byEnName: M
   return { byPassword, byEnName };
 }
 
+/**
+ * Ícones dos filtros: tipo vem do FM DB; atributo, do YGOPRODeck (o FM DB não tem). As guardian
+ * stars usam os símbolos astronômicos no próprio app (o FM DB só tem o do Sol).
+ * Ficam em public/icons/{types,attributes}/ (fora do git, como as imagens das cartas).
+ */
+async function downloadIcons(types: string[], attributes: string[]) {
+  const jobs = [
+    ...types.map((t) => [`${BASE}assets/images/types/${encodeURIComponent(t)}.png`, `types/${t}.png`]),
+    ...attributes.map((a) => [`https://images.ygoprodeck.com/images/cards/icons/attributes/${a.toUpperCase()}.jpg`, `attributes/${a}.jpg`]),
+  ];
+  let ok = 0;
+  for (const [url, rel] of jobs) {
+    const file = path.join(OUT_ICONS, rel);
+    await mkdir(path.dirname(file), { recursive: true });
+    const res = await fetch(url, { headers: { "user-agent": "fm-collection-script/0.1 (personal collection tool)" } });
+    if (res.ok && res.headers.get("content-type")?.startsWith("image")) {
+      await writeFile(file, Buffer.from(await res.arrayBuffer()));
+      ok++;
+    } else console.warn(`ícone ${rel}: ${res.status}`);
+  }
+  console.log(`${ok}/${jobs.length} ícones em ${path.relative(ROOT, OUT_ICONS)}`);
+}
+
 async function main() {
+  if (args.includes("--icons-only")) {
+    // só os ícones, a partir da base já gerada
+    const { readFile } = await import("node:fs/promises");
+    const db = JSON.parse(await readFile(OUT_JSON, "utf8")) as { cards: { type: string; attribute: string | null }[] };
+    const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))];
+    await downloadIcons(uniq(db.cards.map((c) => c.type)), uniq(db.cards.map((c) => c.attribute)));
+    return;
+  }
   console.log("Procurando chunk de dados...");
   const src = await findDataChunk();
   const cards = extract<RawCard>(src, "[{CardId:1,CardName:");
@@ -173,6 +205,11 @@ async function main() {
   console.log(`Gravado ${path.relative(ROOT, OUT_JSON)}`);
 
   if (withImages) {
+    const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))];
+    await downloadIcons(
+      uniq(out.cards.map((c) => c.type)),
+      uniq(out.cards.map((c) => c.attribute)),
+    );
     await mkdir(OUT_IMG, { recursive: true });
     let done = 0;
     const ids = out.cards.map((c) => c.id);
