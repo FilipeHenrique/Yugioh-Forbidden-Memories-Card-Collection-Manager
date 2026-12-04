@@ -110,13 +110,16 @@ function mypScanner(input: ScannerInput, matcher: ArtMatcher) {
   const failed: string[] = [];
   let progress = { i: 0, q: "" };
 
+  /** Cartas do FM diferentes com pelo menos um anúncio (o que importa para a coleção). */
+  const cardsFound = () => new Set([...found.values()].flatMap((l) => l.fmIds)).size;
+
   const showProgress = (extra = "") => {
     const { i, q } = progress;
     const n = input.queries.length;
     render(
       `<div>Buscando ${i + 1}/${n}: <i>${esc(q)}</i></div>` +
         `<div style="margin-top:6px;height:6px;background:#2a2e38;border-radius:3px"><div style="height:100%;width:${((i / n) * 100).toFixed(1)}%;background:#c9a227;border-radius:3px"></div></div>` +
-        `<div style="margin-top:6px;color:#9aa">${found.size} anúncios encontrados · intervalo ${(delay / 1000).toFixed(1)}s` +
+        `<div style="margin-top:6px;color:#9aa"><b style="color:#e8e8ea">${cardsFound()}</b> ${cardsFound() === 1 ? "carta encontrada" : "cartas encontradas"} (${found.size} anúncios) · intervalo ${(delay / 1000).toFixed(1)}s` +
         `${throttles ? ` · ${throttles} pausas por excesso de requisições` : ""}${failed.length ? ` · ${failed.length} com erro` : ""}</div>` +
         extra,
     );
@@ -255,9 +258,9 @@ function mypScanner(input: ScannerInput, matcher: ArtMatcher) {
       ` · ${prefs.prefer === "rarity" ? "maior raridade" : "mais barato"}` +
       ` · só a arte do FM`;
     render(
-      `<div>${cancelled ? "Interrompido. " : "Pronto! "}<b>${best.size}</b> cartas que faltam atendem aos filtros ` +
+      `<div>${cancelled ? "Interrompido. " : "Pronto! "}<b>${best.size}</b> ${best.size === 1 ? "carta que falta atende" : "cartas que faltam atendem"} aos filtros ` +
         `(${esc(filterDesc)}), total <b>R$ ${total.toFixed(2)}</b>.</div>` +
-        `<div style="color:#9aa;margin-top:4px">${result.listings.length} anúncios coletados no total — no app dá pra mudar os filtros sem escanear de novo.</div>` +
+        `<div style="color:#9aa;margin-top:4px">${cardsFound()} ${cardsFound() === 1 ? "carta" : "cartas"} com anúncio na loja (${result.listings.length} anúncios no total). No app dá para mudar os filtros sem escanear de novo.</div>` +
         (failed.length
           ? `<div style="margin-top:6px;color:#f0a0a0">Não consegui buscar ${failed.length} carta(s) por erro persistente: ${failed.map(esc).join(", ")}. Rode de novo mais tarde só com elas (marque como ★ Quero).</div>`
           : "") +

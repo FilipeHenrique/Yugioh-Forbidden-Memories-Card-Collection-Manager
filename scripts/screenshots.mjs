@@ -64,6 +64,8 @@ const seed = JSON.stringify({
     scans: [{ store: scan.store, scannedAt: new Date(now - 2 * 3600e3).toISOString(), listings: scan.listings }],
     mypPrefs: { conditions: ["M", "NM", "SP"], prefer: "price", maxPrice: null, hideUnverifiedArt: false },
     binder: { rows: 3, cols: 3 },
+    // um anúncio já escolhido na loja: aparece como desconto em "Todas as lojas"
+    cartPicks: { [scan.store]: scan.listings.filter((l) => l.setCode === "LOB").map((l) => l.stockId).slice(0, 1) },
     pendingScans: [
       { store: "OutraLoja", startedAt: new Date(now - 3600e3).toISOString(), scope: "missing" },
       { store: "TerceiraLoja", startedAt: new Date(now - 600e3).toISOString(), scope: "wish" },
