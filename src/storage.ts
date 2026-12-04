@@ -27,6 +27,8 @@ export type AppState = {
   binder: BinderLayout;
   /** Lojas com script copiado e resultado ainda não colado. */
   pendingScans: PendingScan[];
+  /** Anúncios selecionados em cada loja (stockIds), para o carrinho e para descontar da lista geral. */
+  cartPicks: Record<string, string[]>;
 };
 
 export type PendingScan = { store: string; startedAt: string; scope: "missing" | "wish" };
@@ -46,6 +48,7 @@ export const emptyState = (): AppState => ({
   mypPrefs: defaultPrefs(),
   binder: DEFAULT_BINDER,
   pendingScans: [],
+  cartPicks: {},
 });
 
 const validBinder = (b: unknown): b is BinderLayout => {
@@ -63,6 +66,7 @@ export function parseState(raw: unknown): AppState {
     scans: Array.isArray(s.scans) ? s.scans : [],
     mypPrefs: { ...defaultPrefs(), ...(s.mypPrefs ?? {}) },
     binder: validBinder(s.binder) ? s.binder : DEFAULT_BINDER,
+    cartPicks: s.cartPicks && typeof s.cartPicks === "object" ? s.cartPicks : {},
     pendingScans: Array.isArray(s.pendingScans) ? s.pendingScans.filter((p) => p && typeof p.store === "string") : [],
   };
 }

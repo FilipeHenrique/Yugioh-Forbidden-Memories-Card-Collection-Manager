@@ -84,7 +84,11 @@ export function useAppState(store: CollectionStore = localStore) {
   }, []);
 
   const removeScan = useCallback((store: string) => {
-    setState((s) => ({ ...s, scans: s.scans.filter((x) => x.store !== store) }));
+    setState((s) => {
+      const cartPicks = { ...s.cartPicks };
+      delete cartPicks[store];
+      return { ...s, scans: s.scans.filter((x) => x.store !== store), cartPicks };
+    });
   }, []);
 
   const setMypPrefs = useCallback((patch: Partial<MypPrefs>) => {
@@ -95,7 +99,11 @@ export function useAppState(store: CollectionStore = localStore) {
     setState((s) => ({ ...s, binder }));
   }, []);
 
-  return { state, sync, setBinder, startPending, cancelPending, setState, setQty, toggleOwned, toggleWish, addScan, removeScan, setMypPrefs };
+  const setCartPicks = useCallback((store: string, ids: string[]) => {
+    setState((s) => ({ ...s, cartPicks: { ...s.cartPicks, [store]: ids } }));
+  }, []);
+
+  return { state, sync, setBinder, setCartPicks, startPending, cancelPending, setState, setQty, toggleOwned, toggleWish, addScan, removeScan, setMypPrefs };
 }
 
 export type AppActions = ReturnType<typeof useAppState>;

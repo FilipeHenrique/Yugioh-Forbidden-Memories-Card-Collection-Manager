@@ -63,6 +63,8 @@ Gera a lista do que falta, ou só das ★, no formato do "comprar por lista" da 
 
 Esse modo é rápido, mas a busca da MYP é só pelo nome e pode trazer arte alternativa. As cartas que só existem no FM ficam de fora, e o app mostra quais são.
 
+Se você já selecionou anúncios numa loja (em **Uma loja**), essas cartas saem da lista: em "Descontar o que vou pegar em", cada loja com seleção aparece como um chip ligado. Assim dá para pegar a maior parte numa loja da cidade e mandar só o resto para o "comprar por lista".
+
 ![Todas as lojas](docs/screenshots/buy-all.webp)
 
 ### Uma loja
@@ -70,7 +72,7 @@ Procura cada carta que falta numa loja específica e mostra só os anúncios com
 
 - **Filtros numa barra só:** estado aceito (M, NM, SP, MP, HP, DM), prioridade (mais barato ou maior raridade), preço máximo e "só arte confirmada". Mudar os filtros não exige escanear de novo.
 - **Tabela:** ordenável por qualquer coluna, com o nome em português e o lugar da carta na pasta. "● arte do FM" indica que a impressão foi confirmada. "● arte não verificada" aparece quando a carta tem várias artes e não deu para confirmar qual é a desta impressão.
-- **Carrinho no rodapé:** selecione os anúncios (o checkbox do cabeçalho pega todos) e copie como lista da MYP ou com o link de cada anúncio.
+- **Carrinho no rodapé:** selecione os anúncios (o checkbox do cabeçalho pega todos). A seleção fica salva por loja. Dá para copiar como lista da MYP ou com o link de cada anúncio, ou clicar em **Adicionar ao carrinho da MYP** (veja abaixo).
 - **Lojas em chips:** cada loja escaneada vira um chip no topo, com a idade do scan.
 
 ![Uma loja](docs/screenshots/buy-store.webp)
@@ -85,6 +87,9 @@ A MYP fica atrás do Cloudflare, e o navegador não deixa um site ler páginas d
 ![Colar resultado](docs/screenshots/buy-paste.webp)
 
 Se a MYP responder "too many requests", o script **não pula a carta**. Ele pausa (15 s, depois 30 s, 1 min… até 5 min), repete a mesma busca e passa a ir mais devagar. Buscas que falham por outro motivo são repetidas algumas vezes; se ainda assim falharem, aparecem listadas no fim e no resumo do modal.
+
+#### Adicionar ao carrinho da MYP
+Depois de colar o resultado e selecionar os anúncios, **Adicionar ao carrinho da MYP** copia um segundo script. Cole no console (<kbd>F12</kbd>) de qualquer página da MYP, **logado na sua conta**: ele adiciona os anúncios selecionados ao carrinho, um por vez e com intervalo, usando a mesma chamada do botão "Comprar" da MYP. No fim, mostra quantos entraram, o total do carrinho e o que não entrou com o motivo (ex.: sem estoque), com um botão para abrir o carrinho.
 
 ## Rodando
 
@@ -170,7 +175,8 @@ src/
     ConfirmDialog.tsx    modal de confirmação
     Toast.tsx            avisos curtos ("copiado")
   myp/
-    scanner.ts           script que roda na página da loja da MYP
+    scanner.ts           script que roda na página da loja da MYP (scan)
+    cartScript.ts        script que põe a seleção no carrinho da MYP
     prefs.ts             filtros de estado, ranking de raridade e ordenação
     artKey.ts            identificação da impressão e checagem da arte
 server/
@@ -187,7 +193,6 @@ scripts/
 ## Próximos passos
 
 - Extensão do Chrome para o crawler: colar só a URL da loja, sem precisar do console.
-- Adicionar ao carrinho da MYP direto do app.
 - Autenticação na API, para poder hospedar.
 
 ## Créditos

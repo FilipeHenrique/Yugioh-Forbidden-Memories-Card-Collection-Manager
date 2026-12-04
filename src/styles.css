@@ -2595,3 +2595,16 @@ button.danger:hover {
   background: var(--gold);
   color: #16130a;
 }
+
+/* Todas as lojas: descontar a seleção feita numa loja */
+.discount-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+.discount-row .fchip {
+  padding: 4px 10px;
+}

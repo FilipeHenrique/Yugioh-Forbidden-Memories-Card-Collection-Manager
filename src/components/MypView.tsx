@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { artPrints, binderShort, cardById, cards, imageUrl, normName, type Card } from "../data";
 import { artStatus, type ArtStatus } from "../myp/artKey";
 import { buildScannerScript } from "../myp/scanner";
+import { buildCartScript } from "../myp/cartScript";
 import { CONDITIONS, compareListings, conditionCode, matchesPrefs, rarityRank, type MypPrefs } from "../myp/prefs";
 import type { MypListing, ScanQuery, ScanResult } from "../myp/types";
 import type { MypScan } from "../storage";
@@ -118,10 +119,28 @@ function ChooseMode({ missing, onPick }: { missing: number; onPick: (m: Mode) =>
 /* ------------------------------------------------------------------ */
 
 function AllStores({ app }: { app: AppActions }) {
-  const { collection, wishlist } = app.state;
+  const { collection, wishlist, scans, cartPicks } = app.state;
   const [scope, setScope] = useState<Scope>("missing");
+  // Lojas com seleção salva: o que vou pegar nelas sai da lista geral (todas descontadas por padrão)
+  const storesWithPicks = useMemo(
+    () =>
+      scans
+        .map((sc) => {
+          const ids = new Set(cartPicks[sc.store] ?? []);
+          const fmIds = new Set(sc.listings.filter((l) => ids.has(l.stockId)).flatMap((l) => l.fmIds));
+          return { store: sc.store, fmIds };
+        })
+        .filter((x) => x.fmIds.size > 0),
+    [scans, cartPicks],
+  );
+  const [notDiscounted, setNotDiscounted] = useState<Set<string>>(new Set());
+  const covered = useMemo(() => {
+    const ids = new Set<number>();
+    for (const s of storesWithPicks) if (!notDiscounted.has(s.store)) s.fmIds.forEach((id) => ids.add(id));
+    return ids;
+  }, [storesWithPicks, notDiscounted]);
   const list = useMemo(() => {
-    const target = missingCards(collection, wishlist, scope);
+    const target = missingCards(collection, wishlist, scope).filter((c) => !covered.has(c.id));
     const qty = new Map<string, number>();
     for (const c of target) if (c.tcgName) qty.set(c.tcgName, (qty.get(c.tcgName) ?? 0) + 1);
     const lines = [...qty].map(([name, n]) => ({ name, text: `${n} ${name}` }));
@@ -129,7 +148,7 @@ function AllStores({ app }: { app: AppActions }) {
     for (let i = 0; i < lines.length; i += MYP_LIST_LIMIT) parts.push(lines.slice(i, i + MYP_LIST_LIMIT));
     const fmOnly = target.filter((c) => !c.tcgName);
     return { total: target.length, lines: lines.length, parts, fmOnly, merged: target.length - fmOnly.length - lines.length };
-  }, [collection, wishlist, scope]);
+  }, [collection, wishlist, scope, covered]);
 
   const toast = useToast();
   /** Copia só aquela parte (até 100 linhas) e avisa. */
@@ -168,6 +187,35 @@ function AllStores({ app }: { app: AppActions }) {
             </button>
           </div>
         </div>
+
+        {storesWithPicks.length > 0 && (
+          <div className="discount-row">
+            <span>Descontar o que vou pegar em:</span>
+            {storesWithPicks.map((s) => {
+              const on = !notDiscounted.has(s.store);
+              return (
+                <button
+                  key={s.store}
+                  className={`fchip ${on ? "on" : ""}`}
+                  aria-pressed={on}
+                  onClick={() =>
+                    setNotDiscounted((p) => {
+                      const n = new Set(p);
+                      if (n.has(s.store)) n.delete(s.store);
+                      else n.add(s.store);
+                      return n;
+                    })
+                  }
+                  title="A seleção feita em Uma loja sai desta lista"
+                >
+                  {on ? "✓ " : ""}
+                  {s.store}
+                  <small>{s.fmIds.size}</small>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {list.parts.length > 0 ? (
           <>
@@ -612,7 +660,10 @@ const langShort = (l: string) => {
 function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: AppActions }) {
   const { collection, binder } = app.state;
   const [bestOnly, setBestOnly] = useState(true);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // seleção salva por loja: vale para o carrinho e para descontar da lista "Todas as lojas"
+  const picked = useMemo(() => new Set(app.state.cartPicks[scan.store] ?? []), [app.state.cartPicks, scan.store]);
+  const setPicked = (fn: Set<string> | ((p: Set<string>) => Set<string>)) =>
+    app.setCartPicks(scan.store, [...(typeof fn === "function" ? fn(picked) : fn)]);
   const [sort, setSort] = useState<Sort>({ key: "card", dir: 1 });
   const toast = useToast();
 
@@ -685,6 +736,16 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
       toast(which === "myp" ? `Lista MYP copiada (${pickedList.length} cartas)` : `Lista com links copiada (${pickedList.length} anúncios)`);
     } catch {
       prompt("Copie o texto abaixo:", text);
+    }
+  };
+  /** Script que põe a seleção no carrinho da MYP (colar no console de uma página da MYP, logado). */
+  const copyCartScript = async () => {
+    const text = buildCartScript(pickedList.map((l) => ({ stockId: l.stockId, name: `${l.nameEn} (${l.setCode})`, price: l.price })));
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(`Script do carrinho copiado (${pickedList.length} anúncios): cole no console da MYP, logado`);
+    } catch {
+      prompt("Copie o script abaixo:", text);
     }
   };
   const copyMypList = () => {
@@ -797,8 +858,11 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
             <button className="ghost" onClick={copyLinks}>
               Copiar com links
             </button>
-            <button className="primary" onClick={copyMypList}>
+            <button className="ghost" onClick={copyMypList}>
               Copiar lista MYP
+            </button>
+            <button className="primary" onClick={copyCartScript} title="Gera um script para colar no console da MYP (logado) que põe a seleção no carrinho">
+              Adicionar ao carrinho da MYP
             </button>
           </div>
         </footer>
