@@ -3,6 +3,7 @@
  * existe para trocar por um backend depois sem mexer nos componentes.
  */
 import type { MypListing } from "./myp/types";
+import type { MarketPrint } from "./myp/marketScanner";
 import { defaultPrefs, type MypPrefs } from "./myp/prefs";
 import { DEFAULT_BINDER, type BinderLayout } from "./data";
 
@@ -13,6 +14,17 @@ export type MypScan = {
   store: string;
   scannedAt: string;
   listings: MypListing[];
+};
+
+/** Resultado de "Melhores lojas": ofertas de todas as lojas para as cartas que faltam. */
+export type MarketScan = {
+  scannedAt: string;
+  prints: MarketPrint[];
+  failed: string[];
+  /** Interrompido antes do fim (parado, ou o app fechou no meio). */
+  partial?: boolean;
+  /** Cartas (nome do TCG) que a última busca ainda não tinha feito: "Continuar" busca só elas. */
+  pending?: string[];
 };
 
 export type AppState = {
@@ -29,6 +41,10 @@ export type AppState = {
   pendingScans: PendingScan[];
   /** Anúncios selecionados em cada loja (stockIds), para o carrinho e para descontar da lista geral. */
   cartPicks: Record<string, string[]>;
+  /** Último scan de "Melhores lojas" (null = nunca rodou). */
+  market: MarketScan | null;
+  /** Buscas anteriores (mais recente primeiro): "Buscar de novo" guarda a atual aqui. */
+  marketHistory: MarketScan[];
 };
 
 export type PendingScan = { store: string; startedAt: string; scope: "missing" | "wish" };
@@ -49,12 +65,16 @@ export const emptyState = (): AppState => ({
   binder: DEFAULT_BINDER,
   pendingScans: [],
   cartPicks: {},
+  market: null,
+  marketHistory: [],
 });
 
 const validBinder = (b: unknown): b is BinderLayout => {
   const l = b as BinderLayout | null;
   return !!l && Number.isInteger(l.rows) && Number.isInteger(l.cols) && l.rows >= 1 && l.cols >= 1 && l.rows <= 6 && l.cols <= 6;
 };
+
+const validMarket = (m: unknown): m is MarketScan => !!m && typeof m === "object" && Array.isArray((m as MarketScan).prints);
 
 export function parseState(raw: unknown): AppState {
   const s = raw as Partial<AppState> | null;
@@ -68,6 +88,8 @@ export function parseState(raw: unknown): AppState {
     binder: validBinder(s.binder) ? s.binder : DEFAULT_BINDER,
     cartPicks: s.cartPicks && typeof s.cartPicks === "object" ? s.cartPicks : {},
     pendingScans: Array.isArray(s.pendingScans) ? s.pendingScans.filter((p) => p && typeof p.store === "string") : [],
+    market: validMarket(s.market) ? s.market : null,
+    marketHistory: Array.isArray(s.marketHistory) ? s.marketHistory.filter(validMarket) : [],
   };
 }
 
@@ -89,7 +111,7 @@ export const localStore: CollectionStore = {
 export type SyncStatus = "loading" | "synced" | "saving" | "offline" | "error";
 
 /**
- * Backend remoto: GET/PUT /api/state (server/index.ts). Retorna null quando ainda
+ * Backend remoto: GET/PUT /api/state (@fm/api, servido por apps/web/server.ts ou pelo desktop). Retorna null quando ainda
  * não há nada salvo no banco.
  */
 export const remoteStore = {

@@ -1,0 +1,61 @@
+{
+  "name": "@fm/desktop",
+  "productName": "FM Collection",
+  "description": "Gerenciador da coleção de Yu-Gi-Oh! Forbidden Memories",
+  "private": true,
+  "version": "0.1.0",
+  "main": "build/main.cjs",
+  "scripts": {
+    "build:web": "npm run build -w @fm/web",
+    "build:main": "node scripts/build.mjs",
+    "start": "npm run build:main && electron .",
+    "dev": "npm run build:web && npm start",
+    "typecheck": "tsc --noEmit",
+    "dist": "npm run typecheck && npm run build:web && npm run build:main && electron-builder",
+    "dist:dir": "npm run build:web && npm run build:main && electron-builder --dir",
+    "screenshots": "node scripts/screenshots.mjs"
+  },
+  "build": {
+    "appId": "io.github.fmcollection.desktop",
+    "productName": "FM Collection",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "build/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../web/dist",
+        "to": "web"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "icon": "assets/icon.png"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "assets/icon.png"
+    }
+  },
+  "devDependencies": {
+    "@fm/api": "*",
+    "electron": "45.6.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "sharp": "^0.35.6"
+  }
+}

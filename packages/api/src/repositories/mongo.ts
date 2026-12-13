@@ -17,8 +17,15 @@ export async function createMongoRepository(env: NodeJS.ProcessEnv): Promise<Sta
     throw new Error("Driver do Mongo não instalado. Rode: npm install mongodb");
   }
 
-  const client = new mongodb.MongoClient(MONGODB_URI, { appName: "fm-collection" });
-  await client.connect();
+  const timeout = Number(env.MONGODB_TIMEOUT_MS) || undefined; // padrão do driver: 30 s
+  const client = new mongodb.MongoClient(MONGODB_URI, { appName: "fm-collection", serverSelectionTimeoutMS: timeout });
+  try {
+    await client.connect();
+    await client.db(MONGODB_DB).command({ ping: 1 });
+  } catch (e) {
+    await client.close().catch(() => {});
+    throw e;
+  }
   const col = client.db(MONGODB_DB).collection<{ _id: string; state: unknown; updatedAt: Date }>("state");
   const DOC_ID = "default";
 

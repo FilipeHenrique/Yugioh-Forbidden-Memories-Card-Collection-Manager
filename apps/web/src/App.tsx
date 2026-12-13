@@ -7,8 +7,11 @@ import { BackupMenu } from "./components/BackupMenu";
 import type { SyncStatus } from "./storage";
 import { ConfirmProvider } from "./components/ConfirmDialog";
 import { ToastProvider } from "./components/Toast";
+import { SettingsView } from "./components/SettingsView";
+import { desktop } from "./desktop";
+import { scanPercent, useScanProgress } from "./components/BestStores";
 
-type Tab = "collection" | "myp";
+type Tab = "collection" | "myp" | "settings";
 
 const SIDEBAR_KEY = "fm-collection:sidebar";
 
@@ -16,7 +19,12 @@ const SYNC_LABEL: Record<SyncStatus, [string, string]> = {
   loading: ["…", "Conectando ao servidor"],
   synced: ["☁ salvo", "Salvo no servidor"],
   saving: ["☁ salvando…", "Salvando no servidor"],
-  offline: ["⚠ só local", "Servidor indisponível: salvando só neste navegador. Rode npm run server."],
+  offline: [
+    "⚠ só local",
+    desktop
+      ? "Banco indisponível: salvando só neste computador. Veja Configurações."
+      : "Servidor indisponível: salvando só neste navegador. Rode npm run server.",
+  ],
   error: ["⚠ erro ao salvar", "Falha ao salvar no servidor; o navegador guardou uma cópia. Tenta de novo na próxima mudança."],
 };
 
@@ -51,6 +59,7 @@ export function App() {
   const pct = (owned / cards.length) * 100;
   const [syncLabel, syncTitle] = SYNC_LABEL[app.sync];
   const pending = app.state.pendingScans.length > 0;
+  const marketScan = useScanProgress();
 
   return (
     <ConfirmProvider>
@@ -91,8 +100,23 @@ export function App() {
                 <circle cx="17" cy="20" r="1.2" />
               </Icon>
               {!collapsed && <span>Comprar</span>}
-              {pending && <i className="tab-dot" title="Scan aguardando resultado" />}
+              {marketScan ? (
+                <small className="tab-progress" title="Buscando em todas as lojas da MYP">
+                  {marketScan.paused ? "❚❚" : `${Math.floor(scanPercent(marketScan))}%`}
+                </small>
+              ) : (
+                pending && <i className="tab-dot" title="Scan aguardando resultado" />
+              )}
             </button>
+            {desktop && (
+              <button className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")} title="Configurações">
+                <Icon>
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+                </Icon>
+                {!collapsed && <span>Configurações</span>}
+              </button>
+            )}
           </nav>
 
           <div className="sb-progress" title={`${owned} de ${cards.length} cartas · ${pct.toFixed(1)}%`}>
@@ -124,7 +148,13 @@ export function App() {
         </aside>
 
         <main className="content">
-          {tab === "collection" ? <CollectionView app={app} /> : <MypView app={app} />}
+          {tab === "collection" ? (
+            <CollectionView app={app} />
+          ) : tab === "settings" && desktop ? (
+            <SettingsView />
+          ) : (
+            <MypView app={app} />
+          )}
         </main>
       </div>
       </ToastProvider>

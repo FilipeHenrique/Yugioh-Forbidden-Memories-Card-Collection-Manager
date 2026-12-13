@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { artPrints, binderShort, cardById, cards, imageUrl, normName, type Card } from "../data";
+import { artPrints, binderShort, cardById, cards, imageUrl, normName, printsIn, SET_CODES, SETS, type Card } from "../data";
 import { artStatus, type ArtStatus } from "../myp/artKey";
 import { buildScannerScript } from "../myp/scanner";
 import { buildCartScript } from "../myp/cartScript";
@@ -8,20 +8,22 @@ import type { MypListing, ScanQuery, ScanResult } from "../myp/types";
 import type { MypScan } from "../storage";
 import type { AppActions } from "../useAppState";
 import { useToast } from "./Toast";
+import { BestStores } from "./BestStores";
+import { marketListings } from "../myp/marketScanner";
 
-type Scope = "missing" | "wish";
-type Mode = "all" | "store";
+export type Scope = "missing" | "wish";
+type Mode = "all" | "best" | "store";
 
 const MODE_KEY = "fm-collection:myp-mode";
 /** Máximo de cartas que o "comprar por lista" da MYP aceita de uma vez. */
 const MYP_LIST_LIMIT = 100;
 const NL = String.fromCharCode(10);
 
-const brl = (n: number | null) =>
+export const brl = (n: number | null) =>
   n == null ? "?" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 /** "hoje 13:37", "ontem", "3 dias". */
-function ago(iso: string) {
+export function ago(iso: string) {
   const d = new Date(iso);
   const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
   if (days <= 0) return `hoje ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
@@ -46,7 +48,7 @@ export function MypView({ app }: { app: AppActions }) {
   const [mode, setModeState] = useState<Mode | null>(() => {
     try {
       const m = localStorage.getItem(MODE_KEY);
-      return m === "all" || m === "store" ? m : null;
+      return m === "all" || m === "best" || m === "store" ? m : null;
     } catch {
       return null;
     }
@@ -57,11 +59,11 @@ export function MypView({ app }: { app: AppActions }) {
       localStorage.setItem(MODE_KEY, m);
     } catch {}
   };
-  const { scans, pendingScans } = app.state;
+  const { scans, pendingScans, market } = app.state;
   const missing = cards.filter((c) => !app.state.collection[c.id]).length;
 
   // Primeira vez: sem modo escolhido e nada escaneado.
-  if (!mode && !scans.length && !pendingScans.length)
+  if (!mode && !scans.length && !pendingScans.length && !market)
     return <ChooseMode missing={missing} onPick={setMode} />;
   const current = mode ?? "store";
 
@@ -73,12 +75,15 @@ export function MypView({ app }: { app: AppActions }) {
           <button className={current === "all" ? "active" : ""} onClick={() => setMode("all")}>
             Todas as lojas
           </button>
+          <button className={current === "best" ? "active" : ""} onClick={() => setMode("best")}>
+            Melhores lojas
+          </button>
           <button className={current === "store" ? "active" : ""} onClick={() => setMode("store")}>
             Uma loja
           </button>
         </div>
       </div>
-      {current === "all" ? <AllStores app={app} /> : <OneStore app={app} />}
+      {current === "all" ? <AllStores app={app} /> : current === "best" ? <BestStores app={app} /> : <OneStore app={app} />}
     </div>
   );
 }
@@ -101,6 +106,14 @@ function ChooseMode({ missing, onPick }: { missing: number; onPick: (m: Mode) =>
           <span>Copia a lista do que falta para o "comprar por lista" da MYP. Rápido, mas pode vir arte alternativa.</span>
           <small>segundos · partes de {MYP_LIST_LIMIT}</small>
         </button>
+        <button onClick={() => onPick("best")}>
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+          </svg>
+          <b>Melhores lojas</b>
+          <span>Busca o que falta em todas as lojas e mostra quais têm mais cartas, com o custo e a combinação sugerida.</span>
+          <small>~1 h para tudo · roda no app desktop</small>
+        </button>
         <button className="featured" onClick={() => onPick("store")}>
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 9l1-5h16l1 5M4 9v11h16V9M9 20v-6h6v6M3 9h18" />
@@ -119,20 +132,18 @@ function ChooseMode({ missing, onPick }: { missing: number; onPick: (m: Mode) =>
 /* ------------------------------------------------------------------ */
 
 function AllStores({ app }: { app: AppActions }) {
-  const { collection, wishlist, scans, cartPicks } = app.state;
+  const { collection, wishlist, scans, cartPicks, market } = app.state;
   const [scope, setScope] = useState<Scope>("missing");
   // Lojas com seleção salva: o que vou pegar nelas sai da lista geral (todas descontadas por padrão)
-  const storesWithPicks = useMemo(
-    () =>
-      scans
-        .map((sc) => {
-          const ids = new Set(cartPicks[sc.store] ?? []);
-          const fmIds = new Set(sc.listings.filter((l) => ids.has(l.stockId)).flatMap((l) => l.fmIds));
-          return { store: sc.store, fmIds };
-        })
-        .filter((x) => x.fmIds.size > 0),
-    [scans, cartPicks],
-  );
+  const storesWithPicks = useMemo(() => {
+    // anúncios conhecidos: scans de loja + Melhores lojas
+    const byStock = new Map<string, MypListing>();
+    for (const sc of scans) for (const l of sc.listings) byStock.set(l.stockId, l);
+    for (const l of marketListings(market?.prints ?? [])) if (!byStock.has(l.stockId)) byStock.set(l.stockId, l);
+    return Object.entries(cartPicks)
+      .map(([store, ids]) => ({ store, fmIds: new Set(ids.flatMap((id) => byStock.get(id)?.fmIds ?? [])) }))
+      .filter((x) => x.fmIds.size > 0);
+  }, [scans, cartPicks, market]);
   const [notDiscounted, setNotDiscounted] = useState<Set<string>>(new Set());
   const covered = useMemo(() => {
     const ids = new Set<number>();
@@ -337,6 +348,7 @@ function OneStore({ app }: { app: AppActions }) {
       {scan ? (
         <>
           <FilterBar prefs={prefs} onChange={app.setMypPrefs} />
+          <BoxesBar prefs={prefs} onChange={app.setMypPrefs} />
           <ScanTable key={scan.store} scan={scan} prefs={prefs} app={app} />
         </>
       ) : (
@@ -367,7 +379,7 @@ function OneStore({ app }: { app: AppActions }) {
 }
 
 /** Buscas do script (uma por nome do TCG) para as cartas que faltam ou só as ★. */
-function queriesFor(app: AppActions, sc: Scope): ScanQuery[] {
+export function queriesFor(app: AppActions, sc: Scope): ScanQuery[] {
   const byName = new Map<string, number[]>();
   for (const c of missingCards(app.state.collection, app.state.wishlist, sc)) {
     const q = c.tcgName ?? c.name;
@@ -585,7 +597,7 @@ function PasteModal({
 }
 
 /** Preferências numa barra só, em cima da tabela. */
-function FilterBar({ prefs, onChange }: { prefs: MypPrefs; onChange: (p: Partial<MypPrefs>) => void }) {
+export function FilterBar({ prefs, onChange }: { prefs: MypPrefs; onChange: (p: Partial<MypPrefs>) => void }) {
   const toggleCond = (code: string) =>
     onChange({
       conditions: prefs.conditions.includes(code) ? prefs.conditions.filter((c) => c !== code) : [...prefs.conditions, code],
@@ -628,13 +640,73 @@ function FilterBar({ prefs, onChange }: { prefs: MypPrefs; onChange: (p: Partial
   );
 }
 
+/** Sets sugeridos quando ainda não há nenhum (as primeiras coleções do TCG). */
+const SUGGESTED_SETS = ["LOB", "MRD", "SRL", "SDK"];
+
+/** "Boxes que abri": as cartas que saem nesses sets ganham um selo e um filtro na loja. */
+export function BoxesBar({ prefs, onChange }: { prefs: MypPrefs; onChange: (p: Partial<MypPrefs>) => void }) {
+  const [text, setText] = useState("");
+  const opened = prefs.openedSets;
+  const add = (raw: string) => {
+    const code = raw.trim().toUpperCase().split(/\s/)[0];
+    if (!code || !SETS[code] || opened.includes(code)) return false;
+    onChange({ openedSets: [...opened, code] });
+    return true;
+  };
+  return (
+    <form
+      className="filter-bar boxes-bar"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (add(text)) setText("");
+      }}
+    >
+      <span className="fb-label" title="As cartas que saem nesses sets ganham um selo: confira na sua pilha antes de comprar">
+        Boxes que abri
+      </span>
+      {opened.map((code) => (
+        <span key={code} className="box-chip" title={SETS[code]}>
+          {code}
+          <button type="button" aria-label={`Tirar ${code}`} onClick={() => onChange({ openedSets: opened.filter((c) => c !== code) })}>
+            ×
+          </button>
+        </span>
+      ))}
+      {SUGGESTED_SETS.filter((c) => !opened.includes(c) && SETS[c]).map((code) => (
+        <button key={code} type="button" className="chip" title={SETS[code]} onClick={() => add(code)}>
+          + {code}
+        </button>
+      ))}
+      <label className="fb-field">
+        <input
+          className="box-input"
+          list="fm-sets"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="outro set (ex.: SDK)"
+          aria-label="Adicionar set"
+        />
+        <datalist id="fm-sets">
+          {SET_CODES.map((c) => (
+            <option key={c} value={c}>
+              {SETS[c]}
+            </option>
+          ))}
+        </datalist>
+      </label>
+      {text.trim() && !SETS[text.trim().toUpperCase()] && <span className="hint">set não encontrado</span>}
+    </form>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Tabela de anúncios + carrinho                                        */
 /* ------------------------------------------------------------------ */
 
 type SortKey = "card" | "set" | "rarity" | "condition" | "price";
 type Sort = { key: SortKey; dir: 1 | -1 };
-type Row = { card: Card; l: MypListing; art: ArtStatus };
+type Row = { card: Card; l: MypListing; art: ArtStatus; boxes: string[] };
+type BoxFilter = "all" | "only" | "without";
 
 const CONDITION_ORDER = CONDITIONS.map((c) => c.code as string);
 const sortValue: Record<Exclude<SortKey, "card">, (l: MypListing) => number | string> = {
@@ -657,7 +729,7 @@ const langShort = (l: string) => {
   return l.slice(0, 2).toUpperCase();
 };
 
-function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: AppActions }) {
+export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: AppActions }) {
   const { collection, binder } = app.state;
   const [bestOnly, setBestOnly] = useState(true);
   // seleção salva por loja: vale para o carrinho e para descontar da lista "Todas as lojas"
@@ -665,7 +737,24 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
   const setPicked = (fn: Set<string> | ((p: Set<string>) => Set<string>)) =>
     app.setCartPicks(scan.store, [...(typeof fn === "function" ? fn(picked) : fn)]);
   const [sort, setSort] = useState<Sort>({ key: "card", dir: 1 });
+  const [boxFilter, setBoxFilter] = useState<BoxFilter>("all");
+  const [pileOpen, setPileOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const toast = useToast();
+  const opened = prefs.openedSets;
+
+  /** Busca a coleção mais recente no banco: o que foi adicionado em outro lugar sai da lista. */
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await app.refresh();
+      toast("Lista atualizada com a coleção do banco");
+    } catch {
+      toast("Sem conexão com o banco: a lista continua com a coleção deste aparelho");
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   /** Anúncios por carta que falta (já filtrados por estado, preço e arte), do melhor para o pior. */
   const { groups, altOut } = useMemo(() => {
@@ -691,14 +780,23 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
       }
     }
     const groups = [...byCard]
-      .map(([id, ls]) => ({ card: cardById.get(id)!, items: ls.sort((a, b) => cmp(a.l, b.l)) }))
+      .map(([id, ls]) => ({ card: cardById.get(id)!, items: ls.sort((a, b) => cmp(a.l, b.l)), boxes: printsIn(id, prefs.openedSets) }))
       .filter((g) => g.card)
       .sort((a, b) => a.card.id - b.card.id);
     return { groups, altOut };
   }, [scan, collection, prefs]);
 
+  /** Cartas da lista que podem ter vindo das boxes abertas. */
+  const inBoxes = useMemo(() => groups.filter((g) => g.boxes.length > 0), [groups]);
+  const shown = useMemo(
+    () => (boxFilter === "all" || !opened.length ? groups : groups.filter((g) => (boxFilter === "only") === g.boxes.length > 0)),
+    [groups, boxFilter, opened.length],
+  );
+
   const rows = useMemo<Row[]>(() => {
-    const flat = groups.flatMap((g) => (bestOnly ? g.items.slice(0, 1) : g.items).map((it) => ({ card: g.card, ...it })));
+    const flat = shown.flatMap((g) =>
+      (bestOnly ? g.items.slice(0, 1) : g.items).map((it) => ({ card: g.card, boxes: g.boxes, ...it })),
+    );
     if (sort.key === "card") return sort.dir === 1 ? flat : [...flat].reverse();
     const val = sortValue[sort.key];
     return [...flat].sort((a, b) => {
@@ -707,7 +805,7 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
       const c = typeof va === "string" ? va.localeCompare(vb as string) : va - (vb as number);
       return sort.dir * c || a.card.id - b.card.id;
     });
-  }, [groups, bestOnly, sort]);
+  }, [shown, bestOnly, sort]);
 
   const sortBy = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === "rarity" ? -1 : 1 }));
@@ -767,8 +865,29 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
           <input type="checkbox" checked={bestOnly} onChange={(e) => setBestOnly(e.target.checked)} />
           Só a melhor de cada
         </label>
+        {opened.length > 0 && (
+          <div className="seg small" role="group" aria-label="Cartas das boxes que abri">
+            <button className={boxFilter === "all" ? "active" : ""} onClick={() => setBoxFilter("all")}>
+              Todas
+            </button>
+            <button className={boxFilter === "only" ? "active" : ""} onClick={() => setBoxFilter("only")} title="Só as que podem estar na sua pilha">
+              Só {opened.join("/")} <small>{inBoxes.length}</small>
+            </button>
+            <button className={boxFilter === "without" ? "active" : ""} onClick={() => setBoxFilter("without")} title="Só as que as boxes não têm: dá para comprar sem conferir">
+              Sem {opened.join("/")}
+            </button>
+          </div>
+        )}
+        {inBoxes.length > 0 && (
+          <button className="ghost small-btn" onClick={() => setPileOpen(true)} title="Lista para conferir na pilha das boxes, em ordem de número">
+            Conferir na pilha ({inBoxes.length})
+          </button>
+        )}
+        <button className="link-btn" onClick={refresh} disabled={refreshing} title="Busca a coleção no banco: cartas adicionadas na web ou no desktop saem da lista">
+          {refreshing ? "atualizando…" : "↻ Atualizar"}
+        </button>
         <span className="hint">
-          {groups.length} cartas{altOut > 0 ? ` · ${altOut} anúncios com outra arte ocultos` : ""}
+          {shown.length} cartas{altOut > 0 ? ` · ${altOut} anúncios com outra arte ocultos` : ""}
         </span>
       </div>
 
@@ -802,7 +921,7 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ card, l, art }) => (
+              {rows.map(({ card, l, art, boxes }) => (
                 <tr key={`${card.id}-${l.stockId}`} className={picked.has(l.stockId) ? "picked" : ""}>
                   <td className="pick">
                     <input type="checkbox" checked={picked.has(l.stockId)} onChange={() => toggle(l.stockId)} aria-label={`Selecionar ${l.nameEn}`} />
@@ -813,6 +932,11 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
                       <div>
                         <div>
                           <span className="num">#{String(card.id).padStart(3, "0")}</span> {l.nameEn}
+                          {boxes.map((code) => (
+                            <span key={code} className="box-tag" title={`Sai em ${SETS[code.slice(0, code.lastIndexOf("-"))]}: confira se já não está na sua pilha`}>
+                              {code}
+                            </span>
+                          ))}
                           {art === "match" && <span className="art-dot ok" title="Impressão confirmada com a mesma arte do FM">● arte do FM</span>}
                           {art === "unknown" && (
                             <span className="art-dot warn" title="Esta carta tem várias artes no TCG e não deu para confirmar a desta impressão">
@@ -843,8 +967,14 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
           </table>
         </div>
       ) : (
-        <div className="waiting">Nenhum anúncio passa nos filtros. Tente aceitar mais estados ou tirar o preço máximo.</div>
+        <div className="waiting">
+          {boxFilter !== "all" && groups.length
+            ? "Nenhuma carta com esse filtro de boxes."
+            : "Nenhum anúncio passa nos filtros. Tente aceitar mais estados ou tirar o preço máximo."}
+        </div>
       )}
+
+      {pileOpen && <PileModal groups={inBoxes} picked={picked} app={app} onClose={() => setPileOpen(false)} />}
 
       {pickedList.length > 0 && (
         <footer className="cart-footer">
@@ -868,5 +998,83 @@ function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: 
         </footer>
       )}
     </>
+  );
+}
+
+/**
+ * Lista das cartas da loja que podem ter vindo das boxes abertas, em ordem de número do set
+ * (a ordem da pilha). "Tenho" adiciona a carta à coleção, e ela sai da lista da loja e da seleção.
+ */
+function PileModal({
+  groups, picked, app, onClose,
+}: {
+  groups: { card: Card; items: { l: MypListing }[]; boxes: string[] }[];
+  picked: Set<string>;
+  app: AppActions;
+  onClose: () => void;
+}) {
+  // fotografia de quando abriu: as que você marcar continuam visíveis, com "Desfazer"
+  const [list] = useState(() =>
+    groups
+      .map((g) => ({ ...g, code: g.boxes[0], isPicked: g.items.some((it) => picked.has(it.l.stockId)) }))
+      .sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true })),
+  );
+  const owned = app.state.collection;
+  const added = list.filter((g) => owned[g.card.id]).length;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="modal-backdrop confirm-backdrop" onClick={onClose}>
+      <section className="paste-modal pile-modal" role="dialog" aria-label="Conferir na pilha" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>Conferir na pilha</h2>
+          <button className="modal-x" aria-label="Fechar" onClick={onClose}>
+            ×
+          </button>
+        </header>
+        <p className="pile-how">
+          Estas {list.length} cartas da loja saem nas boxes que você abriu. Procure cada uma na pilha pelo número; se achar, clique em{" "}
+          <b>Tenho</b> e ela é adicionada à coleção e sai da lista da loja.
+        </p>
+        <ul className="pile-list">
+          {list.map((g) => {
+            const has = !!owned[g.card.id];
+            return (
+              <li key={g.card.id} className={has ? "has" : ""}>
+                <span className="box-tag">{g.code}</span>
+                <img src={imageUrl(g.card.id)} alt="" />
+                <div className="pile-name">
+                  <b>{g.card.tcgName ?? g.card.name}</b>
+                  <small>
+                    {g.card.namePt ?? ""}
+                    {g.boxes.length > 1 ? ` · também ${g.boxes.slice(1).join(", ")}` : ""}
+                    {g.isPicked && !has ? " · na seleção" : ""}
+                  </small>
+                </div>
+                {has ? (
+                  <button className="link-btn" onClick={() => app.setQty(g.card.id, 0)}>
+                    ✓ adicionada · desfazer
+                  </button>
+                ) : (
+                  <button className="primary" onClick={() => app.setQty(g.card.id, 1)}>
+                    Tenho
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <footer>
+          <span className="hint grow">{added > 0 ? `${added} adicionadas à coleção` : "Nenhuma adicionada ainda"}</span>
+          <button className="ghost" onClick={onClose}>
+            Fechar
+          </button>
+        </footer>
+      </section>
+    </div>
   );
 }

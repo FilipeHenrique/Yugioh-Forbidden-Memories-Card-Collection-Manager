@@ -1,0 +1,16 @@
+{
+  "name": "@fm/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "API da coleção (GET/PUT /api/state) e repositórios de banco (file, mongo, memory). Usado pelo servidor da web e pelo desktop.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "optionalDependencies": {
+    "mongodb": "^7.10.0"
+  }
+}

@@ -1,10 +1,16 @@
 node_modules/
 dist/
-public/cards/
-public/icons/
 *.log
 .cache/
-/data/
+
+# web: dados baixados e estado local (em qualquer app)
+**/public/cards/
+**/public/icons/
+apps/*/data/
+
+# desktop: build do processo principal e instaladores
+apps/desktop/build/
+apps/desktop/release/
 
 # segredos (a connection string do Mongo fica aqui)
 .env

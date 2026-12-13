@@ -1,5 +1,6 @@
 import db from "./data/fm-db.json";
 import artPrintsJson from "./data/art-prints.json";
+import cardSetsJson from "./data/card-sets.json";
 import type { ArtPrints } from "./myp/artKey";
 
 export type Card = {
@@ -29,6 +30,22 @@ export const drops = db.drops as Drop[];
 
 /** Impressões com/sem a arte do FM, para cartas com várias artes (scripts/fetch-art-prints.ts). */
 export const artPrints = artPrintsJson as unknown as ArtPrints;
+
+/** Sets do TCG: código → nome ("LOB" → "Legend of Blue Eyes White Dragon") (scripts/fetch-card-sets.ts). */
+export const SETS = cardSetsJson.sets as Record<string, string>;
+const CARD_SETS = cardSetsJson.cards as Record<string, string[]>;
+/** Em que número a carta sai em cada um destes sets: ["LOB-005", "MRD-012"]. */
+export const printsIn = (id: number, sets: string[]): string[] =>
+  sets.length ? (CARD_SETS[id] ?? []).filter((code) => sets.includes(code.slice(0, code.lastIndexOf("-")))) : [];
+/** Sets mais comuns primeiro (os que têm mais cartas do FM), para a lista de sugestões. */
+export const SET_CODES = Object.keys(SETS).sort(
+  (a, b) => countIn(b) - countIn(a) || a.localeCompare(b),
+);
+function countIn(set: string) {
+  let n = 0;
+  for (const codes of Object.values(CARD_SETS)) if (codes.some((c) => c.startsWith(`${set}-`))) n++;
+  return n;
+}
 
 export const cardById = new Map(cards.map((c) => [c.id, c]));
 export const duelistById = new Map(duelists.map((d) => [d.id, d]));

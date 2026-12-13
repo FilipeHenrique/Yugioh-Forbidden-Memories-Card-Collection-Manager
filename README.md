@@ -2,12 +2,14 @@
 
 Gerenciador de coleção para as **722 cartas do Yu-Gi-Oh! Forbidden Memories**. Você marca o que tem, vê onde cada carta fica na sua pasta e encontra nas lojas da [MYP Cards](https://mypcards.com) o que ainda falta, com a arte certa.
 
+Roda no navegador ([`apps/web`](apps/web)) ou como programa instalado no computador ([`apps/desktop`](apps/desktop), veja [Versão desktop](#versão-desktop)). As duas versões têm as mesmas telas.
+
 ![Coleção](docs/screenshots/collection.webp)
 
 ## Funcionalidades
 
 ### Navegação
-À esquerda fica uma barra com a logo, as abas **Coleção** e **Comprar**, o progresso da coleção e, embaixo, o status de salvamento e Exportar/Importar. Ela recolhe para uma faixa só com ícones, em que o progresso vira um anel, e a escolha fica salva.
+À esquerda fica uma barra com a logo, as abas **Coleção** e **Comprar** (e **Configurações**, no desktop), o progresso da coleção e, embaixo, o status de salvamento e Exportar/Importar. Ela recolhe para uma faixa só com ícones, em que o progresso vira um anel, e a escolha fica salva.
 
 ### Coleção
 - **As 722 cartas do FM**, com imagem, número, tipo, atributo, nível, ATK/DEF e guardian stars.
@@ -56,7 +58,7 @@ Mostra os atributos, o password, a descrição e o nome oficial no TCG e em port
 ![Detalhes da carta](docs/screenshots/card-detail.webp)
 
 ## Comprar na MYP
-A aba **Comprar** tem dois modos.
+A aba **Comprar** tem três modos.
 
 ### Todas as lojas
 Gera a lista do que falta, ou só das ★, no formato do "comprar por lista" da MYP: `1 Dark Magician`, uma carta por linha. Como a MYP aceita até 100 cartas por vez, a lista vem dividida em partes. Clique numa parte para copiar só ela; um aviso confirma, por exemplo "Parte 2 copiada (100 cartas)".
@@ -66,6 +68,18 @@ Esse modo é rápido, mas a busca da MYP é só pelo nome e pode trazer arte alt
 Se você já selecionou anúncios numa loja (em **Uma loja**), essas cartas saem da lista: em "Descontar o que vou pegar em", cada loja com seleção aparece como um chip ligado. Assim dá para pegar a maior parte numa loja da cidade e mandar só o resto para o "comprar por lista".
 
 ![Todas as lojas](docs/screenshots/buy-all.webp)
+
+### Melhores lojas
+Procura na busca geral da MYP as cartas que faltam (ou só as ★) e mostra o **ranking das lojas** que têm mais delas, com o custo de cada uma. Clique numa loja para ver a lista dela, como em **Uma loja**. Uma **combinação sugerida** aponta até 5 lojas que, juntas, cobrem o máximo de cartas pelo menor preço (cada carta na loja mais barata entre elas, sem frete). Os anúncios encontrados também entram em **Todas as lojas** e no carrinho.
+
+- **Só no desktop a busca é automática:** ela roda numa janela escondida da MYP, sem abrir o navegador, e leva em média 6 a 8 s por carta (o formulário mostra a estimativa antes). Na web, **Copiar script** gera um script para colar no console da MYP e **Colar resultado** traz o resultado de volta.
+- **Acompanhar:** o painel mostra quantas cartas faltam, o tempo restante e há quanto tempo está rodando; o menu lateral mostra a % ao lado de **Comprar**. Dá para **Pausar** e **Continuar**, ou **Parar e guardar** o que já foi encontrado.
+- **Não perde o progresso:** a busca é salva no banco a cada 30 s. Se o app fechar no meio, ao abrir de novo aparece **Continuar de onde parou**.
+- **Bloqueio e erros:** se a MYP pedir para ir mais devagar, a busca pausa e repete a mesma carta, cada vez com mais intervalo. Se 3 cartas seguidas falharem, ela espera 10 minutos antes de seguir. As cartas que deram erro são tentadas de novo no fim; as que ainda falharem aparecem com **Tentar de novo só essas**.
+- **Buscas anteriores:** **Buscar de novo** guarda a busca atual na lista de buscas anteriores (até 5). **Usar esta** volta para uma delas; dá para apagar uma ou várias de uma vez.
+- Para não demorar demais, cada edição de carta traz só as ~20 ofertas mais baratas da MYP: abrir as outras páginas de ofertas aciona a verificação do Cloudflare.
+
+![Melhores lojas](docs/screenshots/buy-best.webp)
 
 ### Uma loja
 Procura cada carta que falta numa loja específica e mostra só os anúncios com **a arte do FM** (veja [Artes](#artes)).
@@ -91,32 +105,63 @@ Se a MYP responder "too many requests", o script **não pula a carta**. Ele paus
 #### Adicionar ao carrinho da MYP
 Depois de colar o resultado e selecionar os anúncios, **Adicionar ao carrinho da MYP** copia um segundo script. Cole no console (<kbd>F12</kbd>) de qualquer página da MYP, **logado na sua conta**: ele adiciona os anúncios selecionados ao carrinho, um por vez e com intervalo, usando a mesma chamada do botão "Comprar" da MYP. No fim, mostra quantos entraram, o total do carrinho e o que não entrou com o motivo (ex.: sem estoque), com um botão para abrir o carrinho.
 
+## Versão desktop
+
+O app desktop (Electron) abre a mesma interface numa janela própria, sem precisar rodar servidor, abrir o navegador nem ter o Node instalado. Ele traz a aba **Configurações**, que só existe nele:
+
+- **Onde salvar a coleção:** **Neste computador** (padrão, um arquivo na pasta do app, sem conta nem internet) ou **MongoDB** (ex.: Atlas), para usar a mesma coleção em vários computadores e na versão web.
+- Para o Mongo, cole a connection string e o nome do banco. **Testar conexão** confere antes; **Salvar** só grava a configuração se conectar. A connection string fica guardada **criptografada pelo sistema** (DPAPI no Windows) e nunca volta inteira para a tela.
+- Ao trocar, se o banco novo já tiver uma coleção, ela passa a ser a usada; se estiver vazio, a coleção atual é enviada para ele.
+- Se o banco não responder ao abrir o app (sem internet, IP não liberado no Atlas), o rodapé mostra "⚠ só local" e a tela explica o motivo.
+- Configurações e o arquivo da coleção ficam em `%APPDATA%\FM Collection` (**Abrir pasta** leva até lá). Reinstalar ou atualizar não apaga nada.
+
+![Configurações do desktop](docs/screenshots/desktop-settings.webp)
+
+Links externos (MYP, Yugipedia) abrem no navegador padrão. A busca de **Melhores lojas** roda sozinha numa janela escondida da MYP (se o Cloudflare pedir verificação, a janela aparece para você resolver). Os scripts de scan de uma loja e de carrinho continuam rodando no navegador, na página da MYP, como na versão web.
+
+**Instalador:** `npm run desktop:dist` gera em `apps/desktop/release/` o `FM Collection Setup <versão>.exe` (instalador com atalhos e desinstalação) e o `FM Collection <versão>.exe` (portátil, abre direto). Os dois já trazem as imagens das cartas e o driver do Mongo. O instalador não é assinado: na primeira vez o Windows mostra "O Windows protegeu o computador" → **Mais informações → Executar assim mesmo**. A versão vem do `version` em `apps/desktop/package.json`.
+
+Por dentro, o desktop usa o build da web (`apps/web/dist`) e a API de [`@fm/api`](packages/api/src/index.ts): ela roda numa porta local aleatória, protegida por um token, e a janela abre `fm://app/`, um protocolo próprio que repassa as chamadas para ela. Assim a origem da página é sempre a mesma e o front não muda nada. A variável `FM_USER_DATA` troca a pasta de dados (usada nos testes e nos prints).
+
 ## Rodando
 
-Requer Node.js 22.18+, porque os scripts são TypeScript executado direto pelo Node.
+O repositório é um monorepo com **npm workspaces**: um `npm install` na raiz instala tudo. Requer Node.js 22.18+, porque os scripts e o servidor são TypeScript executado direto pelo Node.
 
 ```bash
 npm install
-npm run fetch-data   # baixa as imagens das cartas e os ícones (só na primeira vez)
-npm run server       # API que salva a coleção (opcional; sem ela, salva só no navegador)
-npm run dev          # http://localhost:5173
+npm run fetch-data     # baixa as imagens das cartas e os ícones (só na primeira vez)
+
+# versão web
+npm run server         # API que salva a coleção (opcional; sem ela, salva só no navegador)
+npm run dev            # http://localhost:5173
+
+# versão desktop
+npm run desktop        # builda a web e abre o app
+npm run desktop:dist   # instalador e .exe portátil em apps/desktop/release/
 ```
 
-| Comando | O que faz |
+| Comando (na raiz) | O que faz |
 | --- | --- |
-| `npm run dev` | Front em modo de desenvolvimento |
-| `npm run server` | API que salva a coleção (lê `.env.local`) |
-| `npm start` | Produção: API + front buildado (lê `.env.production`) |
-| `npm run build` | Typecheck + build de produção em `dist/` |
-| `npm run typecheck` | Só o typecheck |
-| `npm run fetch-data` | Regenera `src/data/fm-db.json` e baixa as imagens e os ícones |
-| `npm run fetch-icons` | Baixa só os ícones dos filtros para `public/icons` |
-| `npm run fetch-art` | Regenera `src/data/art-prints.json` (requer as imagens) |
-| `npm run screenshots` | Refaz os prints do README numa instância isolada (API em memória) |
+| `npm run dev` | Front da web em modo de desenvolvimento |
+| `npm run server` | API da web (lê `apps/web/.env.local`) |
+| `npm start` | Web em produção: API + front buildado (lê `apps/web/.env.production`) |
+| `npm run build` | Typecheck + build do front em `apps/web/dist/` |
+| `npm run typecheck` | Typecheck de todos os pacotes |
+| `npm run fetch-data` | Regenera a base de cartas e baixa as imagens e os ícones |
+| `npm run desktop` | Builda a web e abre o app desktop |
+| `npm run desktop:dist` | Gera o instalador e o portátil do desktop |
+| `npm run screenshots` | Refaz todos os prints do README (web e desktop), sem tocar nos seus dados |
+
+Comandos de um pacote só rodam com `-w`, por exemplo `npm run fetch-art -w @fm/web`:
+
+| Pacote | Comandos além dos acima |
+| --- | --- |
+| `@fm/web` | `fetch-icons` (só os ícones), `fetch-art` (regenera `art-prints.json`), `preview`, `screenshots` (só os prints da web) |
+| `@fm/desktop` | `start` (abre com o build da web que já existe), `dist:dir` (só a pasta do app, sem instalador), `screenshots` (só o print das Configurações) |
 
 ## Onde a coleção é salva
 
-A API em [`server/`](server/index.ts) não depende de nenhum banco específico: ela só conhece a interface `StateRepository` ([`server/repositories/types.ts`](server/repositories/types.ts)). O banco é escolhido pela variável `STORAGE_DRIVER`:
+Na versão desktop, isso é escolhido na tela de Configurações (veja acima). Na web, o servidor ([`apps/web/server.ts`](apps/web/server.ts)) usa o pacote [`@fm/api`](packages/api/src/index.ts), o mesmo do desktop, que não depende de nenhum banco específico: ele só conhece a interface `StateRepository` ([`packages/api/src/repositories/types.ts`](packages/api/src/repositories/types.ts)). O banco é escolhido pela variável `STORAGE_DRIVER`:
 
 | Driver | O que faz | Configuração |
 | --- | --- | --- |
@@ -124,9 +169,9 @@ A API em [`server/`](server/index.ts) não depende de nenhum banco específico: 
 | `mongo` | MongoDB / Atlas | `MONGODB_URI`, `MONGODB_DB`; o driver `mongodb` é dependência opcional |
 | `memory` | Só em memória, para testes | — |
 
-Para usar outro banco, crie um arquivo em `server/repositories/` que implemente `get`, `put` e `close`, e registre-o em `DRIVERS`, em [`server/repositories/index.ts`](server/repositories/index.ts).
+Para usar outro banco, crie um arquivo em `packages/api/src/repositories/` que implemente `get`, `put` e `close`, e registre-o em `DRIVERS`, em [`packages/api/src/repositories/index.ts`](packages/api/src/repositories/index.ts). Ele passa a valer na web e no desktop.
 
-As credenciais ficam só no servidor, nunca no navegador. Copie `.env.example` para `.env.local` (dev) ou `.env.production` (prod); os dois estão no `.gitignore`.
+As credenciais ficam só no servidor, nunca no navegador. Copie `apps/web/.env.example` para `apps/web/.env.local` (dev) ou `apps/web/.env.production` (prod); os dois estão no `.gitignore`.
 
 O `localStorage` funciona como cache. Sem a API, o rodapé da barra lateral mostra "⚠ só local" e o app segue funcionando no navegador. Na primeira conexão com um banco vazio, o app envia para ele a coleção que já estava no navegador.
 
@@ -134,66 +179,88 @@ A API ainda não tem login. Não a exponha publicamente sem colocar autenticaç�
 
 ## Dados
 
-`src/data/fm-db.json` vem no repositório e é gerado por [`scripts/fetch-fm-db.ts`](scripts/fetch-fm-db.ts) a partir do [Yu-Gi-Oh! FM DB](https://yugioh-fm-db.pages.dev). Esse site embute a base num bundle JS; o script acha o trecho certo, extrai cartas, duelistas e taxas de drop e grava tudo em JSON.
+`web/src/data/fm-db.json` vem no repositório e é gerado por [`apps/web/scripts/fetch-fm-db.ts`](apps/web/scripts/fetch-fm-db.ts) a partir do [Yu-Gi-Oh! FM DB](https://yugioh-fm-db.pages.dev). Esse site embute a base num bundle JS; o script acha o trecho certo, extrai cartas, duelistas e taxas de drop e grava tudo em JSON.
 
 Os nomes oficiais vêm da API do [YGOPRODeck](https://ygoprodeck.com/api-guide/). O cruzamento é feito pelo password e, se não achar, pelo nome normalizado:
 - **TCG (inglês),** que é o que a MYP usa: 706 das 722 cartas. As 16 restantes são, na maioria, rituais que só existem no FM.
 - **Português:** 627 cartas. As outras nunca tiveram impressão em português.
 
-As imagens das cartas e os ícones dos filtros não ficam no repositório. O `npm run fetch-data` baixa as cartas para `public/cards/` e os ícones para `public/icons/`: os de tipo vêm do FM DB e os de atributo, do YGOPRODeck. As guardian stars usam os símbolos astronômicos. Com `--lang na|fr|de|it|es` dá para usar as imagens de outras versões do jogo.
+As imagens das cartas e os ícones dos filtros não ficam no repositório. O `npm run fetch-data` baixa as cartas para `apps/web/public/cards/` e os ícones para `apps/web/public/icons/`: os de tipo vêm do FM DB e os de atributo, do YGOPRODeck. As guardian stars usam os símbolos astronômicos. Com `--lang na|fr|de|it|es` dá para usar as imagens de outras versões do jogo.
 
 ## Artes
 
 A MYP anuncia arte alternativa com o mesmo nome da carta: o RA04-EN106 do Dark Magician aparece só como "Dark Magician". Então o nome não basta. Além disso, o FM usa as artes **originais do OCG**, que nem sempre são as "clássicas" do TCG; o Dark Magician e o Blue-Eyes do LOB, por exemplo, têm artes diferentes das do FM.
 
-Só 27 cartas do FM têm mais de uma arte no TCG; para as outras, qualquer impressão serve. Para essas 27, [`scripts/fetch-art-prints.ts`](scripts/fetch-art-prints.ts) gera `src/data/art-prints.json`:
+Só 27 cartas do FM têm mais de uma arte no TCG; para as outras, qualquer impressão serve. Para essas 27, [`apps/web/scripts/fetch-art-prints.ts`](apps/web/scripts/fetch-art-prints.ts) gera `apps/web/src/data/art-prints.json`:
 
 1. As artes conhecidas da carta vêm do YGOPRODeck.
 2. A arte do FM é a mais parecida com a imagem da carta no FM. Quando a imagem não decide (as 8 artes do Blue-Eyes são parecidas demais), o password da carta desempata.
 3. Cada impressão listada na galeria da carta no [Yugipedia](https://yugipedia.com) (só EN/PT) é comparada por hash perceptual com as artes conhecidas. Um empate técnico vira "inconclusivo", em vez de um chute.
 4. O resultado é um mapa `set-número | variante | raridade → arte do FM?`. A raridade entra porque, numa mesma impressão, a arte pode mudar com ela.
 
-Na loja, o id do produto na MYP (`yugioh_ra04-en106aa4`) e a raridade do anúncio identificam a impressão nesse mapa ([`src/myp/artKey.ts`](src/myp/artKey.ts)). Nenhuma imagem da MYP é baixada.
+Na loja, o id do produto na MYP (`yugioh_ra04-en106aa4`) e a raridade do anúncio identificam a impressão nesse mapa ([`apps/web/src/myp/artKey.ts`](apps/web/src/myp/artKey.ts)). Nenhuma imagem da MYP é baixada.
 
-As chamadas ao Yugipedia ficam em cache em `.cache/art` e respeitam o limite de requisições do site.
+As chamadas ao Yugipedia ficam em cache em `apps/web/.cache/art` e respeitam o limite de requisições do site.
 
 ## Estrutura
 
 ```
-src/
-  data/fm-db.json        base de cartas (com nomes TCG e PT), duelistas e drops
-  data/art-prints.json   impressões com/sem a arte do FM
-  data.ts                tipos, índices, rótulos em PT, posição na pasta, busca
-  storage.ts             localStorage + cliente da API
-  useAppState.ts         estado da coleção, ações e sincronização
-  App.tsx                layout: barra lateral + abas
-  components/
-    CollectionView.tsx   grade, pasta, barra do topo e filtros
-    MypView.tsx          comprar: todas as lojas / uma loja, scans e carrinho
-    CardModal.tsx        detalhes da carta
-    BackupMenu.tsx       exportar/importar
-    ConfirmDialog.tsx    modal de confirmação
-    Toast.tsx            avisos curtos ("copiado")
-  myp/
-    scanner.ts           script que roda na página da loja da MYP (scan)
-    cartScript.ts        script que põe a seleção no carrinho da MYP
-    prefs.ts             filtros de estado, ranking de raridade e ordenação
-    artKey.ts            identificação da impressão e checagem da arte
-server/
-  index.ts               API (GET/PUT /api/state) e, em produção, o front buildado
-  repositories/          StateRepository + drivers file, mongo e memory
-scripts/
-  fetch-fm-db.ts         extração da base do FM DB, nomes TCG/PT e ícones
-  fetch-art-prints.ts    mapa de impressões com a arte do FM
-  screenshots.mjs        prints do README (instância isolada + navegador headless)
-  fixtures/              scan de exemplo usado nos prints
-.claude/skills/          skill "atualizar-readme" (rodar antes de commit/push)
+apps/
+  web/                       app do navegador
+    src/
+      data/fm-db.json        base de cartas (com nomes TCG e PT), duelistas e drops
+      data/art-prints.json   impressões com/sem a arte do FM
+      data.ts                tipos, índices, rótulos em PT, posição na pasta, busca
+      storage.ts             localStorage + cliente da API
+      useAppState.ts         estado da coleção, ações e sincronização
+      desktop.ts             ponte com o app desktop (só existe dentro dele)
+      App.tsx                layout: barra lateral + abas
+      components/
+        CollectionView.tsx   grade, pasta, barra do topo e filtros
+        MypView.tsx          comprar: todas as lojas / uma loja, scans e carrinho
+        BestStores.tsx       comprar: melhores lojas (busca geral, ranking, histórico)
+        SettingsView.tsx     configurações (só no desktop)
+        CardModal.tsx        detalhes da carta
+        BackupMenu.tsx       exportar/importar
+        ConfirmDialog.tsx    modal de confirmação
+        Toast.tsx            avisos curtos ("copiado")
+      myp/
+        scanner.ts           script que roda na página da loja da MYP (scan)
+        marketScanner.ts     busca geral da MYP para "Melhores lojas"
+        cartScript.ts        script que põe a seleção no carrinho da MYP
+        prefs.ts             filtros de estado, ranking de raridade e ordenação
+        artKey.ts            identificação da impressão e checagem da arte
+    server.ts                servidor da web: banco pelo .env + @fm/api
+    scripts/
+      fetch-fm-db.ts         extração da base do FM DB, nomes TCG/PT e ícones
+      fetch-art-prints.ts    mapa de impressões com a arte do FM
+      screenshots.mjs        prints do README (instância isolada + navegador headless)
+      fixtures/              scan e busca geral de exemplo usados nos prints
+  desktop/                   app Electron
+    src/
+      main.ts                janela, servidor local, protocolo fm://, banco e busca escondida na MYP
+      config.ts              config.json em %APPDATA%, connection string criptografada
+      preload.ts             expõe à página as Configurações e a busca da MYP
+    scripts/
+      build.mjs              empacota main e preload (esbuild, com @fm/api e o driver do Mongo)
+      screenshots.mjs        print das Configurações (pasta de dados temporária)
+    assets/icon.png          ícone do app
+packages/
+  api/                       @fm/api, compartilhado pela web e pelo desktop
+    src/
+      index.ts               o que o pacote exporta
+      app.ts                 rotas (GET/PUT /api/state) e arquivos do build do front
+      repositories/          StateRepository + drivers file, mongo e memory
+tsconfig.base.json           opções do TypeScript comuns aos pacotes
+docs/screenshots/            prints do README
+.claude/skills/              skill "atualizar-readme" (rodar antes de commit/push)
 ```
 
 ## Próximos passos
 
 - Extensão do Chrome para o crawler: colar só a URL da loja, sem precisar do console.
 - Autenticação na API, para poder hospedar.
+- Atualização automática e assinatura do instalador do desktop.
 
 ## Créditos
 
