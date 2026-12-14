@@ -15,7 +15,9 @@ import path from "node:path";
 import sharp from "sharp";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const OUT = path.join(ROOT, "docs/screenshots");
+const OUT = path.join(ROOT, "../../docs/screenshots"); // README e prints ficam na raiz do repo
+// com npm workspaces o vite fica no node_modules da raiz
+const VITE = [path.join(ROOT, "node_modules/vite/bin/vite.js"), path.join(ROOT, "../../node_modules/vite/bin/vite.js")].find((p) => fs.existsSync(p));
 const API_PORT = 8790;
 const WEB_PORT = 5180;
 const DEBUG_PORT = 9335;
@@ -45,6 +47,7 @@ const killer = setTimeout(() => {
 // ---------- dados de exemplo (determinísticos) ----------
 const db = JSON.parse(fs.readFileSync(path.join(ROOT, "src/data/fm-db.json"), "utf8"));
 const scan = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts/fixtures/scan-demo.json"), "utf8"));
+const market = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts/fixtures/market-demo.json"), "utf8"));
 const inScan = new Set(scan.listings.flatMap((l) => l.fmIds));
 let x = 7;
 const rnd = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -55,6 +58,8 @@ for (const c of db.cards) {
   if (rnd() < p) collection[c.id] = rnd() < 0.12 ? 2 : 1;
 }
 for (let id = 1; id <= 9; id++) collection[id] = collection[id] ?? 1;
+// as cartas da busca geral de exemplo ficam faltando, para aparecerem em "Melhores lojas"
+for (const id of market.prints.flatMap((p) => p.fmIds)) delete collection[id];
 const now = Date.now();
 const seed = JSON.stringify({
   state: {
@@ -66,6 +71,8 @@ const seed = JSON.stringify({
     binder: { rows: 3, cols: 3 },
     // um anúncio já escolhido na loja: aparece como desconto em "Todas as lojas"
     cartPicks: { [scan.store]: scan.listings.filter((l) => l.setCode === "LOB").map((l) => l.stockId).slice(0, 1) },
+    market: { scannedAt: new Date(now - 26 * 3600e3).toISOString(), prints: market.prints, failed: [] },
+    marketHistory: [],
     pendingScans: [
       { store: "OutraLoja", startedAt: new Date(now - 3600e3).toISOString(), scope: "missing" },
       { store: "TerceiraLoja", startedAt: new Date(now - 600e3).toISOString(), scope: "wish" },
@@ -77,9 +84,9 @@ const pasted = JSON.stringify({ ...scan, scannedAt: new Date(now).toISOString() 
 // ---------- instância isolada ----------
 const node = process.execPath;
 const env = { ...process.env, STORAGE_DRIVER: "memory", PORT: String(API_PORT), MONGODB_URI: "", DATA_FILE: "" };
-children.push(spawn(node, ["server/index.ts"], { cwd: ROOT, env, stdio: "ignore" }));
+children.push(spawn(node, ["server.ts"], { cwd: ROOT, env, stdio: "ignore" }));
 children.push(
-  spawn(node, ["node_modules/vite/bin/vite.js", "--port", String(WEB_PORT), "--strictPort", "--bypass-lock"], {
+  spawn(node, [VITE, "--port", String(WEB_PORT), "--strictPort", "--bypass-lock"], {
     cwd: ROOT,
     env: { ...process.env, API_TARGET: `http://127.0.0.1:${API_PORT}` },
     stdio: "ignore",
@@ -203,6 +210,11 @@ await sleep(600);
 await click(".part:nth-child(2)");
 await sleep(300);
 await shot("buy-all");
+
+await go({ "fm-collection:myp-mode": "best" });
+await clickText(".sb-nav button", "Comprar");
+await sleep(800);
+await shot("buy-best");
 
 ws.close();
 clearTimeout(killer);

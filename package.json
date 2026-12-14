@@ -1,34 +1,28 @@
 {
-  "name": "yugioh-fm-collection",
+  "name": "fm-collection",
   "private": true,
-  "version": "0.1.0",
-  "type": "module",
+  "description": "Monorepo: apps/web (navegador + API), apps/desktop (Electron) e packages/api (rotas + bancos, compartilhado).",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "dev": "vite",
-    "server": "node --env-file-if-exists=.env.local --env-file-if-exists=atlas-credentials.env --watch server/index.ts",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "fetch-data": "node scripts/fetch-fm-db.ts --images",
-    "fetch-art": "node scripts/fetch-art-prints.ts",
-    "start": "node --env-file-if-exists=.env.production server/index.ts",
-    "fetch-icons": "node scripts/fetch-fm-db.ts --icons-only",
-    "screenshots": "node scripts/screenshots.mjs"
-  },
-  "dependencies": {
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "dev": "npm run dev -w @fm/web",
+    "server": "npm run server -w @fm/web",
+    "start": "npm start -w @fm/web",
+    "build": "npm run build -w @fm/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "fetch-data": "npm run fetch-data -w @fm/web",
+    "screenshots": "npm run screenshots -w @fm/web && npm run screenshots -w @fm/desktop",
+    "desktop": "npm run dev -w @fm/desktop",
+    "desktop:dist": "npm run dist -w @fm/desktop"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "sharp": "^0.35.6",
-    "typescript": "5.9",
-    "vite": "^8.4.1"
+    "typescript": "5.9"
   },
-  "optionalDependencies": {
-    "mongodb": "^7.9.1"
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "electron-winstaller@5.4.0": true
   }
 }

@@ -18,6 +18,8 @@ export type MypPrefs = {
   maxPrice: number | null;
   /** Esconde anúncios cuja arte não deu para confirmar (cartas com várias artes). */
   hideUnverifiedArt: boolean;
+  /** Sets das boxes que você abriu (LOB, MRD...): as cartas que saem nelas ganham um selo na loja. */
+  openedSets: string[];
 };
 
 export const defaultPrefs = (): MypPrefs => ({
@@ -25,6 +27,7 @@ export const defaultPrefs = (): MypPrefs => ({
   prefer: "price",
   maxPrice: null,
   hideUnverifiedArt: false,
+  openedSets: [],
 });
 
 /**
