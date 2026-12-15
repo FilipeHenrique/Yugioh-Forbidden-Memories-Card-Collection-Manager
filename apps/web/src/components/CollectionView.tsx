@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_PRESETS, binderLabel, binderShort, binderSlot, binderSpreads, sameLayout, type BinderLayout, cards, imageUrl, isMonster, kindOf,
+  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_PRESETS, binderLabel, binderShort, binderSlot, binderSpreads, sameLayout, type BinderLayout, cards, imageUrl, isMonster, kindOf, tcgRenamed,
   type Card,
 } from "../data";
 import type { AppActions } from "../useAppState";
@@ -20,7 +20,7 @@ type Filters = {
   type: string[];
   attribute: string[];
   star: string[];
-  tcg: "" | "yes" | "no";
+  tcg: "" | "yes" | "renamed" | "no";
   minLevel: string;
   maxLevel: string;
   minAtk: string;
@@ -197,7 +197,7 @@ export function CollectionView({ app }: { app: AppActions }) {
       attribute: (c: Card, v: string[] = f.attribute) => !v.length || (isMonster(c) && v.includes(c.attribute ?? "")),
       star: (c: Card, v: string[] = f.star) =>
         !v.length || (isMonster(c) && (v.includes(c.gs1 ?? "") || v.includes(c.gs2 ?? ""))),
-      tcg: (c: Card, v = f.tcg) => !v || (v === "yes" ? !!c.tcgName : !c.tcgName),
+      tcg: (c: Card, v = f.tcg) => !v || (v === "yes" ? !!c.tcgName : v === "renamed" ? tcgRenamed(c) : !c.tcgName),
       level: (c: Card) =>
         (!f.minLevel && !f.maxLevel) ||
         (isMonster(c) && (c.level ?? 0) >= Number(f.minLevel || 0) && (c.level ?? 0) <= Number(f.maxLevel || 99)),
@@ -227,7 +227,7 @@ export function CollectionView({ app }: { app: AppActions }) {
       type: count("type", MONSTER_TYPES),
       attribute: count("attribute", ATTRIBUTES),
       star: count("star", GUARDIAN_STARS),
-      tcg: count("tcg", ["yes", "no"]),
+      tcg: count("tcg", ["yes", "renamed", "no"]),
     };
   }, [tests, f.status, collection, wishSet]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Os filtros de monstro não fazem sentido com categoria de magia/armadilha. */
@@ -598,6 +598,12 @@ export function CollectionView({ app }: { app: AppActions }) {
               <h3>Existe no TCG</h3>
               <div className="fd-chips">
                 <FacetChip label="Sim" count={facets.tcg.yes} on={f.tcg === "yes"} onClick={() => set("tcg", f.tcg === "yes" ? "" : "yes")} />
+                <FacetChip
+                  label="Com outro nome"
+                  count={facets.tcg.renamed}
+                  on={f.tcg === "renamed"}
+                  onClick={() => set("tcg", f.tcg === "renamed" ? "" : "renamed")}
+                />
                 <FacetChip label="Só no FM" count={facets.tcg.no} on={f.tcg === "no"} onClick={() => set("tcg", f.tcg === "no" ? "" : "no")} />
               </div>
             </section>

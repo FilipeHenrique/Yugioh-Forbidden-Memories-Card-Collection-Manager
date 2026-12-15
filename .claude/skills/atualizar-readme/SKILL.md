@@ -31,7 +31,7 @@ Se for só push de commits já feitos, olhe `git log origin/<branch>..HEAD --sta
 
 ## 2. Decidir o que precisa mudar no README
 
-Compare as mudanças com cada seção do `README.md`. Atualize quando a mudança:
+A documentação tem duas partes: o `README.md` é curto e apresenta o app (o que dá para fazer, comprar na MYP, cartas para imprimir, instalar, créditos); os detalhes ficam em `docs/DETALHES.md`. As seções da tabela abaixo estão no `docs/DETALHES.md`; mude o `README.md` só quando a mudança altera o que ele resume. Atualize quando a mudança:
 
 | Mudou… | Seção do README |
 |---|---|
@@ -68,6 +68,7 @@ Depois:
 - Confira que toda imagem citada no README existe:
   ```bash
   grep -o 'docs/screenshots/[a-z-]*\.webp' README.md | sort -u | while read f; do [ -f "$f" ] || echo "FALTA $f"; done
+  grep -o 'screenshots/[a-z-]*\.webp' docs/DETALHES.md | sort -u | while read f; do [ -f "docs/$f" ] || echo "FALTA docs/$f"; done
   ```
 
 ## 4. Antes de commitar

@@ -69,7 +69,7 @@ const seed = JSON.stringify({
     scans: [{ store: scan.store, scannedAt: new Date(now - 2 * 3600e3).toISOString(), listings: scan.listings }],
     mypPrefs: { conditions: ["M", "NM", "SP"], prefer: "price", maxPrice: null, hideUnverifiedArt: false },
     binder: { rows: 3, cols: 3 },
-    // um anúncio já escolhido na loja: aparece como desconto em "Todas as lojas"
+    // um anúncio já escolhido na loja: aparece selecionado no carrinho
     cartPicks: { [scan.store]: scan.listings.filter((l) => l.setCode === "LOB").map((l) => l.stockId).slice(0, 1) },
     market: { scannedAt: new Date(now - 26 * 3600e3).toISOString(), prints: market.prints, failed: [] },
     marketHistory: [],
@@ -203,13 +203,6 @@ await sleep(400);
 await js(`(() => { const ta = document.querySelector(".paste-body textarea"); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; set.call(ta, ${JSON.stringify(pasted)}); ta.dispatchEvent(new Event("input", { bubbles: true })); })()`);
 await sleep(400);
 await shot("buy-paste");
-
-await go({ "fm-collection:myp-mode": "all" });
-await clickText(".sb-nav button", "Comprar");
-await sleep(600);
-await click(".part:nth-child(2)");
-await sleep(300);
-await shot("buy-all");
 
 await go({ "fm-collection:myp-mode": "best" });
 await clickText(".sb-nav button", "Comprar");

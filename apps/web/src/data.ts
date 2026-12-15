@@ -157,3 +157,9 @@ export function normName(s: string): string {
     .replace(/\bb\.\s*/g, "black ")
     .replace(/[^a-z0-9]/g, "");
 }
+
+/**
+ * A carta existe no TCG com outro nome (ex.: Cursebreaker → De-Spell, Dryad → Doriado). As
+ * buscas na MYP usam sempre o nome do TCG, por isso vale avisar quando ele é outro.
+ */
+export const tcgRenamed = (c: Card) => !!c.tcgName && normName(c.tcgName) !== normName(c.name);

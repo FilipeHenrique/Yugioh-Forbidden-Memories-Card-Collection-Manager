@@ -18,3 +18,5 @@ apps/desktop/release/
 !.env.example
 *.env
 *credentials*
+
+__pycache__/

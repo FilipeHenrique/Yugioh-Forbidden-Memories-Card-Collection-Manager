@@ -98,14 +98,6 @@ button.primary:disabled {
 
 /* ---------- progresso ---------- */
 
-
-
-
-
-
-
-
-
 .progress-bar {
   height: 6px;
   background: var(--panel-2);
@@ -262,7 +254,6 @@ button.primary:disabled {
 .tile:not(.owned) .tile-img:hover img {
   filter: grayscale(0.3) brightness(0.85);
 }
-
 
 .qty {
   position: absolute;
@@ -425,8 +416,6 @@ button.primary:disabled {
 .ext {
   font-size: 13px;
 }
-
-
 
 .r {
   text-align: right;
@@ -1162,49 +1151,6 @@ button.danger:hover {
   margin-top: auto;
   color: var(--muted);
 }
-
-/* todas as lojas */
-.all-stores {
-  display: flex;
-  gap: 20px;
-  flex-wrap: wrap;
-  align-items: flex-start;
-}
-.all-main {
-  flex: 999 1 560px;
-  min-width: 0;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-.all-summary {
-  display: flex;
-  align-items: flex-end;
-  gap: 24px;
-  flex-wrap: wrap;
-}
-.all-summary .seg {
-  margin-left: auto;
-}
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.stat span {
-  color: var(--muted);
-  font-size: 12px;
-}
-.stat b {
-  font-size: 32px;
-  line-height: 1;
-}
-.stat-arrow {
-  color: #4a505c;
-  font-size: 24px;
-  padding-bottom: 2px;
-}
 .bar {
   height: 6px;
   background: var(--border);
@@ -1215,67 +1161,6 @@ button.danger:hover {
   height: 100%;
   background: var(--green);
   transition: width 0.2s;
-}
-.parts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 10px;
-}
-.part {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 14px;
-  text-align: left;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  min-width: 0;
-}
-.part span {
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-.part:hover {
-  border-color: #4a505c;
-}
-.all-notes {
-  color: var(--muted);
-  font-size: 13px;
-}
-.all-notes summary {
-  cursor: pointer;
-}
-.all-notes p {
-  margin: 8px 0 0;
-  line-height: 1.6;
-}
-.all-help {
-  flex: 1 1 280px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
-.all-help h2 {
-  margin: 0;
-  font-size: 14px;
-}
-.all-help ol {
-  margin: 0;
-  padding-left: 18px;
-  color: #c9ccd3;
-  line-height: 1.7;
 }
 .warn-box {
   margin: 0;
@@ -2078,7 +1963,6 @@ button.danger:hover {
   font-variant-numeric: tabular-nums;
 }
 
-
 /* "Filtros" + "×" (limpar) colados quando há filtros ativos */
 .tb-pop-anchor {
   display: flex;
@@ -2415,23 +2299,6 @@ button.danger:hover {
   color: var(--muted);
 }
 
-.parts-info {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-.part b {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.part b svg {
-  color: var(--gold);
-}
-.part:active {
-  transform: translateY(1px);
-}
-
 /* aviso curto (toast) */
 .toast-host {
   position: fixed;
@@ -2464,7 +2331,6 @@ button.danger:hover {
     transform: translateY(8px);
   }
 }
-
 
 /* formato da pasta: menu no botão "Pasta" */
 .binder-view {
@@ -2594,19 +2460,6 @@ button.danger:hover {
 .toast-action:hover {
   background: var(--gold);
   color: #16130a;
-}
-
-/* Todas as lojas: descontar a seleção feita numa loja */
-.discount-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  color: var(--muted);
-}
-.discount-row .fchip {
-  padding: 4px 10px;
 }
 
 /* ---------- configurações (só na versão desktop) ---------- */
@@ -3007,4 +2860,11 @@ p.settings-err {
 .history-actions button {
   flex: none;
   width: auto;
+}
+
+.tcg.renamed {
+  color: var(--text);
+}
+.tcg.renamed b {
+  color: var(--gold);
 }

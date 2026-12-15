@@ -21,6 +21,24 @@ const OUT_JSON = path.join(ROOT, "src/data/fm-db.json");
 const OUT_IMG = path.join(ROOT, "public/cards");
 const OUT_ICONS = path.join(ROOT, "public/icons");
 
+/**
+ * Cartas do FM que saíram no TCG com outro nome e outro password, e por isso não casam
+ * sozinhas. Chave: CardId do FM; valor: nome oficial no TCG.
+ * - 655 Cursebreaker: no TCG é De-Spell (no Japão as duas se chamam 魔法解除).
+ * - 721 Dark Magic Ritual: no TCG é Black Magic Ritual (o FM não tem password para ela).
+ */
+const TCG_OVERRIDES: Record<number, string> = {
+  655: "De-Spell",
+  721: "Black Magic Ritual",
+};
+
+/**
+ * Cartas do FM cujo nome existe no TCG, mas numa carta diferente: ficam como "só no FM",
+ * senão as buscas na MYP trariam a carta errada.
+ * - 695 Puppet Ritual: a do TCG é um suporte de "Gimmick Puppet", sem relação com a do FM.
+ */
+const TCG_NOT_SAME = new Set([695]);
+
 const args = process.argv.slice(2);
 const withImages = args.includes("--images");
 const langIdx = args.indexOf("--lang");
@@ -172,8 +190,13 @@ async function main() {
     lang,
     cards: cards.map((c) => {
       const pw = c.Password ? String(c.Password).padStart(8, "0") : "";
-      const tcgName = (pw && names.byPassword.get(pw)) || names.byName.get(normName(c.CardName)) || null;
-      const namePt = (pw && pt.byPassword.get(pw)) || (tcgName && pt.byEnName.get(normName(tcgName))) || null;
+      const notSame = TCG_NOT_SAME.has(c.CardId);
+      const tcgName = notSame
+        ? null
+        : (TCG_OVERRIDES[c.CardId] ?? ((pw && names.byPassword.get(pw)) || names.byName.get(normName(c.CardName)) || null));
+      const namePt = notSame
+        ? null
+        : (!TCG_OVERRIDES[c.CardId] && pw && pt.byPassword.get(pw)) || (tcgName && pt.byEnName.get(normName(tcgName))) || null;
       return {
         id: c.CardId,
         name: c.CardName,
