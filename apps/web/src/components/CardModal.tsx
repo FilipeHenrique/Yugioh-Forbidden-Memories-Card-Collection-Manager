@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { binderSlot, pt, imageUrl, isMonster, type Card } from "../data";
+import { binderSlot, pt, imageUrl, isMonster, tcgRenamed, type Card } from "../data";
 import type { AppActions } from "../useAppState";
 import { useToast } from "./Toast";
 
@@ -31,7 +31,13 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
         <div className="modal-body">
           <div className="num">#{String(card.id).padStart(3, "0")}</div>
           <h2>{card.name}</h2>
-          {card.tcgName && card.tcgName !== card.name && <div className="tcg">TCG: {card.tcgName}</div>}
+          {tcgRenamed(card) ? (
+            <div className="tcg renamed">
+              No TCG se chama <b>{card.tcgName}</b>. A busca na MYP usa esse nome.
+            </div>
+          ) : (
+            card.tcgName && card.tcgName !== card.name && <div className="tcg">TCG: {card.tcgName}</div>
+          )}
           {!card.tcgName && <div className="tcg warn">Sem correspondência no TCG</div>}
           {card.namePt && <div className="tcg">PT: {card.namePt}</div>}
 

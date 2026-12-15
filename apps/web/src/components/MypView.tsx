@@ -9,15 +9,11 @@ import type { MypScan } from "../storage";
 import type { AppActions } from "../useAppState";
 import { useToast } from "./Toast";
 import { BestStores } from "./BestStores";
-import { marketListings } from "../myp/marketScanner";
 
 export type Scope = "missing" | "wish";
-type Mode = "all" | "best" | "store";
+type Mode = "best" | "store";
 
 const MODE_KEY = "fm-collection:myp-mode";
-/** Máximo de cartas que o "comprar por lista" da MYP aceita de uma vez. */
-const MYP_LIST_LIMIT = 100;
-const NL = String.fromCharCode(10);
 
 export const brl = (n: number | null) =>
   n == null ? "?" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -48,7 +44,7 @@ export function MypView({ app }: { app: AppActions }) {
   const [mode, setModeState] = useState<Mode | null>(() => {
     try {
       const m = localStorage.getItem(MODE_KEY);
-      return m === "all" || m === "best" || m === "store" ? m : null;
+      return m === "best" || m === "store" ? m : null;
     } catch {
       return null;
     }
@@ -72,9 +68,6 @@ export function MypView({ app }: { app: AppActions }) {
       <div className="buy-head">
         <h1>Comprar na MYP</h1>
         <div className="seg buy-mode" role="group" aria-label="Modo">
-          <button className={current === "all" ? "active" : ""} onClick={() => setMode("all")}>
-            Todas as lojas
-          </button>
           <button className={current === "best" ? "active" : ""} onClick={() => setMode("best")}>
             Melhores lojas
           </button>
@@ -83,7 +76,7 @@ export function MypView({ app }: { app: AppActions }) {
           </button>
         </div>
       </div>
-      {current === "all" ? <AllStores app={app} /> : current === "best" ? <BestStores app={app} /> : <OneStore app={app} />}
+      {current === "best" ? <BestStores app={app} /> : <OneStore app={app} />}
     </div>
   );
 }
@@ -98,14 +91,6 @@ function ChooseMode({ missing, onPick }: { missing: number; onPick: (m: Mode) =>
       <h1>Faltam {missing} cartas</h1>
       <p className="hint">Como você quer procurar?</p>
       <div className="choose-cards">
-        <button onClick={() => onPick("all")}>
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
-          </svg>
-          <b>Todas as lojas</b>
-          <span>Copia a lista do que falta para o "comprar por lista" da MYP. Rápido, mas pode vir arte alternativa.</span>
-          <small>segundos · partes de {MYP_LIST_LIMIT}</small>
-        </button>
         <button onClick={() => onPick("best")}>
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
@@ -123,167 +108,6 @@ function ChooseMode({ missing, onPick }: { missing: number; onPick: (m: Mode) =>
           <small>~15 min por loja · roda no seu navegador</small>
         </button>
       </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Todas as lojas: lista para "comprar por lista", em partes de 100    */
-/* ------------------------------------------------------------------ */
-
-function AllStores({ app }: { app: AppActions }) {
-  const { collection, wishlist, scans, cartPicks, market } = app.state;
-  const [scope, setScope] = useState<Scope>("missing");
-  // Lojas com seleção salva: o que vou pegar nelas sai da lista geral (todas descontadas por padrão)
-  const storesWithPicks = useMemo(() => {
-    // anúncios conhecidos: scans de loja + Melhores lojas
-    const byStock = new Map<string, MypListing>();
-    for (const sc of scans) for (const l of sc.listings) byStock.set(l.stockId, l);
-    for (const l of marketListings(market?.prints ?? [])) if (!byStock.has(l.stockId)) byStock.set(l.stockId, l);
-    return Object.entries(cartPicks)
-      .map(([store, ids]) => ({ store, fmIds: new Set(ids.flatMap((id) => byStock.get(id)?.fmIds ?? [])) }))
-      .filter((x) => x.fmIds.size > 0);
-  }, [scans, cartPicks, market]);
-  const [notDiscounted, setNotDiscounted] = useState<Set<string>>(new Set());
-  const covered = useMemo(() => {
-    const ids = new Set<number>();
-    for (const s of storesWithPicks) if (!notDiscounted.has(s.store)) s.fmIds.forEach((id) => ids.add(id));
-    return ids;
-  }, [storesWithPicks, notDiscounted]);
-  const list = useMemo(() => {
-    const target = missingCards(collection, wishlist, scope).filter((c) => !covered.has(c.id));
-    const qty = new Map<string, number>();
-    for (const c of target) if (c.tcgName) qty.set(c.tcgName, (qty.get(c.tcgName) ?? 0) + 1);
-    const lines = [...qty].map(([name, n]) => ({ name, text: `${n} ${name}` }));
-    const parts: (typeof lines)[] = [];
-    for (let i = 0; i < lines.length; i += MYP_LIST_LIMIT) parts.push(lines.slice(i, i + MYP_LIST_LIMIT));
-    const fmOnly = target.filter((c) => !c.tcgName);
-    return { total: target.length, lines: lines.length, parts, fmOnly, merged: target.length - fmOnly.length - lines.length };
-  }, [collection, wishlist, scope, covered]);
-
-  const toast = useToast();
-  /** Copia só aquela parte (até 100 linhas) e avisa. */
-  const copyPart = async (i: number) => {
-    const part = list.parts[i];
-    const text = part.map((l) => l.text).join(NL);
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(`Parte ${i + 1} copiada (${part.length} cartas)`);
-    } catch {
-      prompt("Copie a lista abaixo:", text);
-    }
-  };
-
-  return (
-    <div className="all-stores">
-      <section className="card all-main">
-        <div className="all-summary">
-          <div className="stat">
-            <span>{scope === "wish" ? "★ que faltam" : "Faltam"}</span>
-            <b>{list.total}</b>
-          </div>
-          <span className="stat-arrow" aria-hidden="true">
-            →
-          </span>
-          <div className="stat">
-            <span>Na lista</span>
-            <b className="gold">{list.lines}</b>
-          </div>
-          <div className="seg small" role="group" aria-label="Quais cartas">
-            <button className={scope === "missing" ? "active" : ""} onClick={() => setScope("missing")}>
-              Todas que faltam
-            </button>
-            <button className={scope === "wish" ? "active" : ""} onClick={() => setScope("wish")}>
-              Só ★ Quero
-            </button>
-          </div>
-        </div>
-
-        {storesWithPicks.length > 0 && (
-          <div className="discount-row">
-            <span>Descontar o que vou pegar em:</span>
-            {storesWithPicks.map((s) => {
-              const on = !notDiscounted.has(s.store);
-              return (
-                <button
-                  key={s.store}
-                  className={`fchip ${on ? "on" : ""}`}
-                  aria-pressed={on}
-                  onClick={() =>
-                    setNotDiscounted((p) => {
-                      const n = new Set(p);
-                      if (n.has(s.store)) n.delete(s.store);
-                      else n.add(s.store);
-                      return n;
-                    })
-                  }
-                  title="A seleção feita em Uma loja sai desta lista"
-                >
-                  {on ? "✓ " : ""}
-                  {s.store}
-                  <small>{s.fmIds.size}</small>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {list.parts.length > 0 ? (
-          <>
-            <p className="parts-info">
-              {list.parts.length === 1
-                ? "Clique para copiar a lista."
-                : `A MYP aceita até ${MYP_LIST_LIMIT} cartas por vez: clique numa parte para copiar só ela.`}
-            </p>
-            <div className="parts">
-              {list.parts.map((part, i) => {
-                const from = i * MYP_LIST_LIMIT + 1;
-                const to = from + part.length - 1;
-                return (
-                  <button key={i} className="part" onClick={() => copyPart(i)} title={`Copiar as cartas ${from} a ${to}`}>
-                    <b>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <rect x="9" y="9" width="11" height="11" rx="2" />
-                        <path d="M5 15V5a2 2 0 0 1 2-2h10" />
-                      </svg>
-                      Parte {i + 1} · {from}–{to}
-                    </b>
-                    <span>
-                      {part[0].name} … {part[part.length - 1].name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        ) : (
-          <p className="hint">Nada para copiar com esse filtro.</p>
-        )}
-
-        {(list.fmOnly.length > 0 || list.merged > 0) && (
-          <div className="all-notes">
-            {list.fmOnly.length > 0 && (
-              <details>
-                <summary>{list.fmOnly.length} cartas só existem no FM e não entram</summary>
-                <p>{list.fmOnly.map((c) => c.name).join(", ")}</p>
-              </details>
-            )}
-            {list.merged > 0 && <p>{list.merged} têm o mesmo nome no TCG que outra e entram somadas na quantidade.</p>}
-          </div>
-        )}
-      </section>
-
-      <aside className="all-help">
-        <h2>Como usar</h2>
-        <ol>
-          <li>Copie uma parte</li>
-          <li>Cole no "comprar por lista" da MYP</li>
-          <li>Adicione ao carrinho e volte para a próxima</li>
-        </ol>
-        <p className="warn-box">
-          A busca é só pelo nome e pode trazer arte alternativa. Para garantir a arte do FM, use "Uma loja".
-        </p>
-      </aside>
     </div>
   );
 }
@@ -732,7 +556,7 @@ const langShort = (l: string) => {
 export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: AppActions }) {
   const { collection, binder } = app.state;
   const [bestOnly, setBestOnly] = useState(true);
-  // seleção salva por loja: vale para o carrinho e para descontar da lista "Todas as lojas"
+  // seleção salva por loja: vale para o carrinho
   const picked = useMemo(() => new Set(app.state.cartPicks[scan.store] ?? []), [app.state.cartPicks, scan.store]);
   const setPicked = (fn: Set<string> | ((p: Set<string>) => Set<string>)) =>
     app.setCartPicks(scan.store, [...(typeof fn === "function" ? fn(picked) : fn)]);
