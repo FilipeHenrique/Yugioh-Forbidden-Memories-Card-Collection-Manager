@@ -22,6 +22,8 @@ export type ArtPrints = {
       prints: Record<string, boolean | null>;
       /** baseKey (sem raridade) → idem, quando todas as raridades concordam */
       base: Record<string, boolean | null>;
+      /** O que valem as impressões que não estão mapeadas (padrão: "unknown"). */
+      fallback?: "single";
     }
   >;
 };
@@ -74,12 +76,15 @@ export function createArtMatcher() {
   /**
    * Set/número/variante a partir do id do produto da MYP ("yugioh_ra04-en106aa4", de
    * data-ga-item-id) ou, em scans antigos, da miniatura ("…/yugioh_mp24_en001_en_thumb.jpg").
+   * As reimpressões de 25 anos vêm com "-25" depois do set ("yugioh_lob-25-en005") e viram a
+   * mesma variante do Yugipedia, senão se confundiriam com a edição antiga.
    */
   const parseMypPrint = (id: string) => {
     const file = id.split("/").pop() ?? id;
-    const m = file.match(/^yugioh_([a-z0-9]+)[-_]([a-z0-9]+)/i);
-    const n = m ? normNumber(m[2]) : null;
-    return m && n ? { set: m[1].toUpperCase(), num: n.num, variant: n.tail.toUpperCase() } : null;
+    const m = file.match(/^yugioh_([a-z0-9]+?)(-25)?[-_]([a-z0-9]+)/i);
+    const n = m ? normNumber(m[3]) : null;
+    if (!m || !n) return null;
+    return { set: m[1].toUpperCase(), num: n.num, variant: m[2] ? "25THANNIVERSARYEDITION" : n.tail.toUpperCase() };
   };
 
   const artStatus = (fmId: number, l: ArtListing, art: ArtPrints): ArtStatus => {
@@ -91,7 +96,8 @@ export function createArtMatcher() {
     if (full != null) return full ? "match" : "alt";
     const base = card.base[baseKey(p.set, p.num, p.variant)];
     if (base != null) return base ? "match" : "alt";
-    return "unknown";
+    // null = mapeada, mas inconclusiva; ausente = não mapeada
+    return base === undefined && full === undefined ? (card.fallback ?? "unknown") : "unknown";
   };
 
   return { normRarity, normNumber, baseKey, fullKey, parseMypPrint, artStatus };

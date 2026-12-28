@@ -1,12 +1,17 @@
 import db from "./data/fm-db.json";
 import artPrintsJson from "./data/art-prints.json";
 import cardSetsJson from "./data/card-sets.json";
+import firstPrintsJson from "./data/first-prints.json";
+import { CENSORED, CENSORED_PRINTS, type Censored } from "./data/censored";
 import type { ArtPrints } from "./myp/artKey";
 
 export type Card = {
   id: number;
   name: string;
+  /** Nome no TCG. null = nunca foi impressa em inglês. */
   tcgName: string | null;
+  /** Nome em inglês das cartas que só saíram no Japão (OCG). */
+  ocgName: string | null;
   /** Nome oficial em português (impressões PT do TCG), quando existe. */
   namePt: string | null;
   description: string;
@@ -29,7 +34,45 @@ export const duelists = db.duelists as Duelist[];
 export const drops = db.drops as Drop[];
 
 /** Impressões com/sem a arte do FM, para cartas com várias artes (scripts/fetch-art-prints.ts). */
-export const artPrints = artPrintsJson as unknown as ArtPrints;
+export const artPrints = withCensored(artPrintsJson as unknown as ArtPrints);
+
+/** Junta as impressões censuradas (data/censored.ts) às que têm arte alternativa. */
+function withCensored(art: ArtPrints): ArtPrints {
+  const cards = { ...art.cards };
+  for (const [id, c] of Object.entries(CENSORED_PRINTS)) {
+    const cur = cards[id];
+    // o que está em censored.ts foi conferido na imagem: vale sobre o que o hash decidiu
+    const prints = Object.fromEntries(
+      Object.entries(cur?.prints ?? {}).filter(([k]) => !(k.slice(0, k.lastIndexOf("|")) in c.base)),
+    );
+    cards[id] = { ...cur, tcgName: cur?.tcgName ?? "", fmArt: cur?.fmArt ?? 0, prints, base: { ...cur?.base, ...c.base }, fallback: c.fallback };
+  }
+  return { ...art, cards };
+}
+
+export type { Censored };
+/** Cartas cuja arte foi alterada no TCG. */
+export const censoredOf = (id: number): Censored | undefined => CENSORED[id];
+/** O FM tem a arte original, então alguma impressão do TCG (ou todas) difere da do jogo. */
+export const artDiffers = (id: number) => CENSORED[id]?.fm === "original";
+export const artUrl = (id: number, which: "original" | "edited") => `/art/${id}-${which}.webp`;
+
+export type FirstPrint = {
+  code: string;
+  rarity: string;
+  also?: string[];
+  set: { name: string; date: string; kind: "booster" | "deck" | "box" | "game" | "promo"; imageUrl: string | null };
+};
+/** Primeira impressão da carta no TCG (scripts/fetch-tcg-history.ts). */
+export function firstPrint(id: number): FirstPrint | null {
+  const c = (firstPrintsJson.cards as Record<string, { set: string; code: string; rarity: string; also?: string[] }>)[id];
+  if (!c) return null;
+  const s = (firstPrintsJson.sets as Record<string, { name: string; date: string; kind: string; image: string | null }>)[c.set];
+  return {
+    ...c,
+    set: { name: s.name.replace(/ \(TCG\)$/, ""), date: s.date, kind: s.kind as FirstPrint["set"]["kind"], imageUrl: s.image ? `/sets/${c.set}.webp` : null },
+  };
+}
 
 /** Sets do TCG: código → nome ("LOB" → "Legend of Blue Eyes White Dragon") (scripts/fetch-card-sets.ts). */
 export const SETS = cardSetsJson.sets as Record<string, string>;
@@ -102,7 +145,7 @@ export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g
 /** A carta casa com a busca pelo nome do FM, do TCG ou em português. */
 export const matchesName = (c: Card, q: string) => {
   const f = fold(q);
-  return [c.name, c.tcgName, c.namePt].some((n) => n && fold(n).includes(f));
+  return [c.name, c.tcgName, c.ocgName, c.namePt].some((n) => n && fold(n).includes(f));
 };
 
 export const imageUrl = (id: number) => `/cards/${id}.webp`;
@@ -159,7 +202,9 @@ export function normName(s: string): string {
 }
 
 /**
- * A carta existe no TCG com outro nome (ex.: Cursebreaker → De-Spell, Dryad → Doriado). As
+ * A carta existe no TCG com outro nome (ex.: Cursebreaker → De-Spell, Oscillo Hero #2 → Wattkid). As
  * buscas na MYP usam sempre o nome do TCG, por isso vale avisar quando ele é outro.
  */
 export const tcgRenamed = (c: Card) => !!c.tcgName && normName(c.tcgName) !== normName(c.name);
+/** Nome em inglês para achar a carta em lojas: o do TCG, ou o do Japão se ela não saiu aqui. */
+export const shopName = (c: Card) => c.tcgName ?? c.ocgName ?? c.name;

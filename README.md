@@ -11,15 +11,19 @@ Funciona no navegador ou como programa para Windows, com as mesmas telas.
 - **Montar a coleção:** um clique adiciona a carta, outro remove, e <kbd>Ctrl+Z</kbd> desfaz. Dá para marcar cópias e **★ Quero** nas prioridades.
 - **Ver como na pasta:** cada carta tem folha, página e casa. A visualização **Pasta** mostra a coleção como um fichário aberto, com 4, 9, 12 ou 16 cartas por página.
 - **Achar qualquer carta:** pelo nome do FM, do TCG ou em português, ou pelo número.
-- **Filtrar:** por categoria, tipo, atributo, guardian star, nível, ATK e se a carta existe no TCG, inclusive as que lá têm **outro nome** (Dryad é Doriado, Cursebreaker é De-Spell).
+- **Filtrar:** por categoria, tipo, atributo, guardian star, nível, ATK e se a carta existe no TCG, inclusive as que lá têm **outro nome** (Cursebreaker é De-Spell, Oscillo Hero #2 é Wattkid) e as que só saíram no Japão.
+- **Ver de onde a carta veio:** o detalhe mostra a primeira impressão no TCG, com a imagem do booster ou deck.
+- **Comparar as artes censuradas:** as 55 cartas que o TCG alterou, com antes e depois lado a lado.
 - **Backup:** exportar e importar a coleção.
 
 ![Visualização em pasta](docs/screenshots/binder.webp)
 
+![Artes censuradas, antes e depois](docs/screenshots/censored.webp)
+
 ## Comprar na MYP
 
 - **Melhores lojas:** o ranking das lojas que têm mais cartas suas e a combinação mais barata entre elas. No desktop, a busca é automática.
-- **Uma loja:** os anúncios de uma loja só com **a arte do FM** (o FM usa as artes originais do OCG), com carrinho que vai direto para a MYP.
+- **Uma loja:** os anúncios de uma loja só com **a arte do FM** (que nem sempre é a da carta em inglês), com carrinho que vai direto para a MYP.
 
 As buscas usam sempre o nome da carta no TCG.
 
@@ -27,7 +31,7 @@ As buscas usam sempre o nome da carta no TCG.
 
 ## Cartas para imprimir
 
-Algumas cartas do FM nunca saíram no TCG. A pasta [`cartas-para-imprimir/`](cartas-para-imprimir/) tem as **16** prontas para imprimir em tamanho real, com texto do jogo ou no estilo do TCG, também em [folhas A4 em PDF](cartas-para-imprimir/folhas/) com marcas de corte. A Invisible Wire também vem na versão em inglês, com a arte recriada por [Mr-Artista](https://www.deviantart.com/mr-artista/art/Invisible-Wire-1268906502): [texto do jogo](cartas-para-imprimir/texto-do-jogo/684%20Invisible%20Wire%20%28inglesa%29.jpg) e [texto do TCG](cartas-para-imprimir/texto-tcg/684%20Invisible%20Wire%20%28inglesa%29.jpg).
+Algumas cartas do FM não existem como carta de verdade com a mesma arte. A pasta [`cartas-para-imprimir/`](cartas-para-imprimir/) tem as **16** prontas para imprimir em tamanho real, com texto do jogo ou no estilo do TCG, também em [folhas A4 em PDF](cartas-para-imprimir/folhas/) com marcas de corte. A Invisible Wire também vem na versão em inglês, com a arte recriada por [Mr-Artista](https://www.deviantart.com/mr-artista/art/Invisible-Wire-1268906502): [texto do jogo](cartas-para-imprimir/texto-do-jogo/684%20Invisible%20Wire%20%28inglesa%29.jpg) e [texto do TCG](cartas-para-imprimir/texto-tcg/684%20Invisible%20Wire%20%28inglesa%29.jpg).
 
 ![As 16 cartas para imprimir](cartas-para-imprimir/previa.webp)
 
@@ -39,7 +43,7 @@ Algumas cartas do FM nunca saíram no TCG. A pasta [`cartas-para-imprimir/`](car
 
 ```bash
 npm install
-npm run fetch-data   # imagens das cartas (só na primeira vez)
+npm run fetch-data   # imagens das cartas, boosters e artes (só na primeira vez)
 npm run server       # API (opcional; sem ela, salva só no navegador)
 npm run dev          # http://localhost:5173
 ```

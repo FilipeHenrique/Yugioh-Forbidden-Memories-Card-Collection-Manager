@@ -1,6 +1,6 @@
 # Cartas para imprimir
 
-As 16 cartas do Forbidden Memories que não dá para comprar no TCG, montadas no formato de carta real para quem quiser imprimir e completar a pasta. Não fazem parte do app.
+As 16 cartas do Forbidden Memories que não existem como carta de verdade com a mesma arte (fora as 151 que só saíram no Japão), montadas no formato de carta real para quem quiser imprimir e completar a pasta. Não fazem parte do app.
 
 Elas vêm em duas versões, com a mesma arte e a mesma moldura:
 

@@ -185,6 +185,9 @@ await shot("filters");
 await go({ "fm-collection:view": "binder", "fm-collection:filters": DRAGONS, ...CLOSED });
 await shot("binder-filtered");
 
+await go({ "fm-collection:view": "grid", "fm-collection:filters": { ...DRAGONS, status: "all", type: [], sort: "id", desc: false, art: "differs" }, ...CLOSED });
+await shot("censored");
+
 await go({ "fm-collection:view": "grid", ...CLOSED });
 await click(".tile .tile-name");
 await sleep(700);

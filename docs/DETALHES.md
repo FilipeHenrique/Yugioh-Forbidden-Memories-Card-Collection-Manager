@@ -25,12 +25,20 @@ O [README](../README.md) apresenta o app. Aqui ficam os detalhes de cada tela, c
 Os filtros ficam numa **barra à direita** que recolhe. Recolhida, sobra uma faixa com o ícone, o número de filtros ativos e um × para limpar.
 
 - **Ordenação** por nº, nome, ATK, DEF ou nível. Na pasta, a ordem é sempre por número.
-- **Filtros em chips com ícone e contagem:** categoria, tipo de monstro, atributo, guardian star, faixa de nível, ATK mínimo e se a carta existe no TCG. Os rótulos estão em português (Dragão, Trevas, Sol…).
+- **Filtros em chips com ícone e contagem:** categoria, tipo de monstro, atributo, guardian star, faixa de nível, ATK mínimo, se a carta existe no TCG (**Sim**, **Com outro nome**, **Só no Japão** ou **Só no FM**) e se a arte foi censurada. Os rótulos estão em português (Dragão, Trevas, Sol…).
 - **Vários valores por filtro:** categoria, tipo, atributo e guardian star aceitam várias opções. Dentro de um filtro vale qualquer uma delas (Dragão **ou** Trovão); entre filtros diferentes, valem todos.
 - **Opções sem resultado ficam desativadas:** uma opção que zeraria o resultado aparece apagada. Escolher só magia ou armadilha desliga os filtros que valem apenas para monstros.
 - **Adicionar/Remover filtradas** de uma vez, útil no cadastro inicial (pede confirmação).
 
 ![Filtros: dragões e trovões que faltam, por ATK](screenshots/filters.webp)
+
+### Artes censuradas
+O TCG alterou a arte de 55 cartas do FM: auréolas, sangue, armas, símbolos e roupas. Na grade, elas têm o selo **◐**. O filtro **Arte censurada no TCG** troca a grade pela comparação: arraste a barra para ver a arte original e a alterada. Cada carta diz o que mudou, qual das duas o FM usa e se a original existe em inglês, com o código a procurar.
+
+- **Todas:** as 55. A maioria já aparece alterada no FM em inglês, então a carta do TCG é igual à do jogo.
+- **Diferente da do FM:** as 12 em que o FM manteve a original. Em 7 delas a original saiu nas primeiras impressões; nas outras 5, nunca em inglês.
+
+![Artes censuradas, antes e depois](screenshots/censored.webp)
 
 ### Pasta
 Cada carta tem um lugar na sua pasta (frente e verso, em ordem de número): a folha, a página e a casa. Na grade, isso aparece num selo compacto, como `F3v · p5` com um mini-grid marcando a casa. No detalhe da carta, aparece por extenso.
@@ -50,6 +58,8 @@ Com filtros ativos, a pasta é montada **só com as cartas filtradas**, em ordem
 
 ### Detalhes da carta
 Mostra os atributos, o password, a descrição e o nome oficial no TCG e em português. Também mostra a posição na pasta, a quantidade e um link para buscar a carta na MYP.
+
+Para as cartas do TCG, traz a **primeira impressão**: booster, deck ou promo em que ela saiu, com imagem, código, raridade e data. Se a arte foi censurada, a comparação aparece aqui também.
 
 ![Detalhes da carta](screenshots/card-detail.webp)
 
@@ -116,7 +126,7 @@ O repositório é um monorepo com **npm workspaces**: um `npm install` na raiz i
 
 ```bash
 npm install
-npm run fetch-data     # baixa as imagens das cartas e os ícones (só na primeira vez)
+npm run fetch-data     # baixa as imagens das cartas, dos boosters, das artes e os ícones (só na primeira vez)
 
 # versão web
 npm run server         # API que salva a coleção (opcional; sem ela, salva só no navegador)
@@ -134,7 +144,7 @@ npm run desktop:dist   # instalador e .exe portátil em apps/desktop/release/
 | `npm start` | Web em produção: API + front buildado (lê `apps/web/.env.production`) |
 | `npm run build` | Typecheck + build do front em `apps/web/dist/` |
 | `npm run typecheck` | Typecheck de todos os pacotes |
-| `npm run fetch-data` | Regenera a base de cartas e baixa as imagens e os ícones |
+| `npm run fetch-data` | Regenera a base de cartas e baixa as imagens (cartas, boosters, artes censuradas) e os ícones |
 | `npm run desktop` | Builda a web e abre o app desktop |
 | `npm run desktop:dist` | Gera o instalador e o portátil do desktop |
 | `npm run screenshots` | Refaz todos os prints do README (web e desktop), sem tocar nos seus dados |
@@ -143,7 +153,7 @@ Comandos de um pacote só rodam com `-w`, por exemplo `npm run fetch-art -w @fm/
 
 | Pacote | Comandos além dos acima |
 | --- | --- |
-| `@fm/web` | `fetch-icons` (só os ícones), `fetch-art` (regenera `art-prints.json`), `preview`, `screenshots` (só os prints da web) |
+| `@fm/web` | `fetch-icons` (só os ícones), `fetch-art` (regenera `art-prints.json`), `fetch-history` (regenera `first-prints.json`), `preview`, `screenshots` (só os prints da web) |
 | `@fm/desktop` | `start` (abre com o build da web que já existe), `dist:dir` (só a pasta do app, sem instalador), `screenshots` (só o print das Configurações) |
 
 ## Onde a coleção é salva
@@ -169,23 +179,27 @@ A API ainda não tem login. Não a exponha publicamente sem colocar autenticaç�
 `web/src/data/fm-db.json` vem no repositório e é gerado por [`apps/web/scripts/fetch-fm-db.ts`](../apps/web/scripts/fetch-fm-db.ts) a partir do [Yu-Gi-Oh! FM DB](https://yugioh-fm-db.pages.dev). Esse site embute a base num bundle JS; o script acha o trecho certo, extrai cartas, duelistas e taxas de drop e grava tudo em JSON.
 
 Os nomes oficiais vêm da API do [YGOPRODeck](https://ygoprodeck.com/api-guide/). O cruzamento é feito pelo password e, se não achar, pelo nome normalizado:
-- **TCG (inglês),** que é o que a MYP usa: 707 das 722 cartas. As 15 restantes são, na maioria, rituais que só existem no FM. 31 cartas saíram no TCG com outro nome (Dryad é Doriado, Cursebreaker é De-Spell, Dark Magic Ritual é Black Magic Ritual). Todas as buscas na MYP usam o nome do TCG, o detalhe da carta avisa quando ele é outro, e o filtro **Existe no TCG → Com outro nome** lista essas cartas. As que têm password diferente no FM são ligadas à mão em `TCG_OVERRIDES`, no `fetch-fm-db.ts`. E o contrário também acontece: a Puppet Ritual do TCG é outra carta, um suporte de "Gimmick Puppet", então ela fica marcada como só do FM em `TCG_NOT_SAME`, senão a busca na MYP traria a carta errada.
-- **Português:** 627 cartas. As outras nunca tiveram impressão em português.
+- **TCG (inglês),** que é o que a MYP usa: 556 das 722 cartas. Outras 151 só saíram no Japão: têm nome em inglês no YGOPRODeck (`ocgName`), mas nenhuma impressão no TCG, e por isso ficam fora das buscas na MYP. As 15 restantes são, na maioria, rituais que só existem no FM. 27 cartas saíram no TCG com outro nome (Oscillo Hero #2 é Wattkid, Cursebreaker é De-Spell, Dark Magic Ritual é Black Magic Ritual). Todas as buscas na MYP usam o nome do TCG, o detalhe da carta avisa quando ele é outro, e o filtro **Existe no TCG → Com outro nome** lista essas cartas. As que têm password diferente no FM são ligadas à mão em `TCG_OVERRIDES`, no `fetch-fm-db.ts`. E o contrário também acontece: a Puppet Ritual do TCG é outra carta, um suporte de "Gimmick Puppet", então ela fica marcada como só do FM em `TCG_NOT_SAME`, senão a busca na MYP traria a carta errada.
+- **Português:** 628 cartas. As outras nunca tiveram impressão em português.
+
+A primeira impressão vem de [`apps/web/scripts/fetch-tcg-history.ts`](../apps/web/scripts/fetch-tcg-history.ts), que gera `first-prints.json`: a impressão mais antiga de cada carta nas datas do YGOPRODeck, sem contar amostras promocionais anteriores ao lançamento do TCG (08/03/2002). As imagens dos produtos e as artes censuradas vêm do Yugipedia, para `apps/web/public/sets/` e `apps/web/public/art/`, e também ficam fora do repositório.
 
 As imagens das cartas e os ícones dos filtros não ficam no repositório. O `npm run fetch-data` baixa as cartas para `apps/web/public/cards/` e os ícones para `apps/web/public/icons/`: os de tipo vêm do FM DB e os de atributo, do YGOPRODeck. As guardian stars usam os símbolos astronômicos. Com `--lang na|fr|de|it|es` dá para usar as imagens de outras versões do jogo.
 
 ## Artes
 
-A MYP anuncia arte alternativa com o mesmo nome da carta: o RA04-EN106 do Dark Magician aparece só como "Dark Magician". Então o nome não basta. Além disso, o FM usa as artes **originais do OCG**, que nem sempre são as "clássicas" do TCG; o Dark Magician e o Blue-Eyes do LOB, por exemplo, têm artes diferentes das do FM.
+A MYP anuncia arte alternativa com o mesmo nome da carta: o RA04-EN106 do Dark Magician aparece só como "Dark Magician". Então o nome não basta. Além disso, a arte do FM nem sempre é a "clássica" do TCG; o Dark Magician e o Blue-Eyes do LOB, por exemplo, têm artes diferentes das do FM.
 
-Só 27 cartas do FM têm mais de uma arte no TCG; para as outras, qualquer impressão serve. Para essas 27, [`apps/web/scripts/fetch-art-prints.ts`](../apps/web/scripts/fetch-art-prints.ts) gera `apps/web/src/data/art-prints.json`:
+Só 27 cartas do FM têm artes alternativas no TCG; para as outras, qualquer impressão serve, fora as censuradas (abaixo). Para essas 27, [`apps/web/scripts/fetch-art-prints.ts`](../apps/web/scripts/fetch-art-prints.ts) gera `apps/web/src/data/art-prints.json`:
 
 1. As artes conhecidas da carta vêm do YGOPRODeck.
 2. A arte do FM é a mais parecida com a imagem da carta no FM. Quando a imagem não decide (as 8 artes do Blue-Eyes são parecidas demais), o password da carta desempata.
 3. Cada impressão listada na galeria da carta no [Yugipedia](https://yugipedia.com) (só EN/PT) é comparada por hash perceptual com as artes conhecidas. Um empate técnico vira "inconclusivo", em vez de um chute.
 4. O resultado é um mapa `set-número | variante | raridade → arte do FM?`. A raridade entra porque, numa mesma impressão, a arte pode mudar com ela.
 
-Na loja, o id do produto na MYP (`yugioh_ra04-en106aa4`) e a raridade do anúncio identificam a impressão nesse mapa ([`apps/web/src/myp/artKey.ts`](../apps/web/src/myp/artKey.ts)). Nenhuma imagem da MYP é baixada.
+Na loja, o id do produto na MYP (`yugioh_ra04-en106aa4`) e a raridade do anúncio identificam a impressão nesse mapa ([`apps/web/src/myp/artKey.ts`](../apps/web/src/myp/artKey.ts)). Nenhuma imagem da MYP é baixada. As reimpressões de 25 anos têm o mesmo código da edição antiga e são separadas pelo `-25` do id (`yugioh_srl-25-en013`).
+
+As **censuradas** ficam em [`apps/web/src/data/censored.ts`](../apps/web/src/data/censored.ts), mantido à mão e conferido nas imagens das impressões. Quando o FM usa a arte original e o TCG tem as duas, a reimpressão alterada conta como arte diferente. Quando o mesmo código saiu com as duas (SRL-013, por exemplo), a impressão fica como inconclusiva: olhe a foto do anúncio. Quando a original nunca saiu em inglês, nada é escondido, porque não há outra para comprar.
 
 As chamadas ao Yugipedia ficam em cache em `apps/web/.cache/art` e respeitam o limite de requisições do site.
 
@@ -197,6 +211,8 @@ apps/
     src/
       data/fm-db.json        base de cartas (com nomes TCG e PT), duelistas e drops
       data/art-prints.json   impressões com/sem a arte do FM
+      data/first-prints.json primeira impressão de cada carta no TCG e os sets
+      data/censored.ts       cartas censuradas: o que mudou e em que impressões
       data.ts                tipos, índices, rótulos em PT, posição na pasta, busca
       storage.ts             localStorage + cliente da API
       useAppState.ts         estado da coleção, ações e sincronização
@@ -208,6 +224,7 @@ apps/
         BestStores.tsx       comprar: melhores lojas (busca geral, ranking, histórico)
         SettingsView.tsx     configurações (só no desktop)
         CardModal.tsx        detalhes da carta
+        ArtCompare.tsx       antes e depois das artes censuradas
         BackupMenu.tsx       exportar/importar
         ConfirmDialog.tsx    modal de confirmação
         Toast.tsx            avisos curtos ("copiado")
@@ -221,6 +238,7 @@ apps/
     scripts/
       fetch-fm-db.ts         extração da base do FM DB, nomes TCG/PT e ícones
       fetch-art-prints.ts    mapa de impressões com a arte do FM
+      fetch-tcg-history.ts   primeira impressão no TCG, imagens dos boosters e artes censuradas
       screenshots.mjs        prints do README (instância isolada + navegador headless)
       fixtures/              scan e busca geral de exemplo usados nos prints
   desktop/                   app Electron
@@ -241,6 +259,6 @@ packages/
 tsconfig.base.json           opções do TypeScript comuns aos pacotes
 docs/DETALHES.md             este arquivo
 docs/screenshots/            prints do README e deste arquivo
-cartas-para-imprimir/        as cartas que só existem no FM, para imprimir (fora do app); montar/ gera as cartas
+cartas-para-imprimir/        as cartas que não existem de verdade com a arte do FM, para imprimir (fora do app); montar/ gera as cartas
 .claude/skills/              skill "atualizar-readme" (rodar antes de commit/push)
 ```

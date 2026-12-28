@@ -6,6 +6,8 @@ dist/
 # web: dados baixados e estado local (em qualquer app)
 **/public/cards/
 **/public/icons/
+**/public/sets/
+**/public/art/
 apps/*/data/
 
 # desktop: build do processo principal e instaladores
