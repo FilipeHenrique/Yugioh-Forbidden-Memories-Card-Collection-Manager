@@ -1,5 +1,6 @@
-import { useEffect } from "react";
-import { binderSlot, pt, imageUrl, isMonster, tcgRenamed, type Card } from "../data";
+import { useEffect, useState } from "react";
+import { binderSlot, censoredOf, firstPrint, pt, imageUrl, isMonster, normName, shopName, tcgRenamed, type Card, type FirstPrint } from "../data";
+import { ArtCompare, ArtFacts } from "./ArtCompare";
 import type { AppActions } from "../useAppState";
 import { useToast } from "./Toast";
 
@@ -13,7 +14,9 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
   };
   const layout = app.state.binder;
   const bs = binderSlot(card.id, layout);
-  const mypSearch = `https://mypcards.com/yugioh?ProdutoSearch%5Bquery%5D=${encodeURIComponent(card.tcgName ?? card.name)}`;
+  const censored = censoredOf(card.id);
+  const first = firstPrint(card.id);
+  const mypSearch = `https://mypcards.com/yugioh?ProdutoSearch%5Bquery%5D=${encodeURIComponent(shopName(card))}`;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -27,7 +30,16 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
         <button className="modal-close" onClick={onClose}>
           ×
         </button>
-        <img className="modal-img" src={imageUrl(card.id)} alt={card.name} />
+        <div className="modal-side">
+          <img className="modal-img" src={imageUrl(card.id)} alt={card.name} />
+          {censored && (
+            <section className="modal-art">
+              <h3>Arte censurada no TCG</h3>
+              <ArtCompare key={card.id} id={card.id} name={card.name} />
+              <ArtFacts c={censored} />
+            </section>
+          )}
+        </div>
         <div className="modal-body">
           <div className="num">#{String(card.id).padStart(3, "0")}</div>
           <h2>{card.name}</h2>
@@ -38,7 +50,13 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
           ) : (
             card.tcgName && card.tcgName !== card.name && <div className="tcg">TCG: {card.tcgName}</div>
           )}
-          {!card.tcgName && <div className="tcg warn">Sem correspondência no TCG</div>}
+          {!card.tcgName && (
+            <div className="tcg warn">
+              {!card.ocgName
+                ? "Só existe no FM"
+                : `Nunca saiu no TCG, só no Japão${normName(card.ocgName) !== normName(card.name) ? ` (${card.ocgName})` : ""}`}
+            </div>
+          )}
           {card.namePt && <div className="tcg">PT: {card.namePt}</div>}
 
           <div className="binder">
@@ -54,6 +72,8 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
               </div>
             </div>
           </div>
+
+          {first && <FirstPrintBox key={card.id} p={first} />}
 
           <dl className="stats">
             <dt>Tipo</dt>
@@ -105,5 +125,29 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
         </div>
       </div>
     </div>
+  );
+}
+
+const RARITY_PT: Record<string, string> = {
+  Common: "Comum", Rare: "Rara", "Super Rare": "Super Rara", "Ultra Rare": "Ultra Rara", "Secret Rare": "Rara Secreta",
+  "Prismatic Secret Rare": "Rara Secreta Prismática",
+};
+
+/** Onde a carta saiu pela primeira vez no TCG, com a imagem do booster, deck ou promo. */
+function FirstPrintBox({ p }: { p: FirstPrint }) {
+  const [noImage, setNoImage] = useState(false);
+  const date = new Date(`${p.set.date}T00:00:00`).toLocaleDateString("pt-BR");
+  return (
+    <section className="first-print">
+      {p.set.imageUrl && !noImage && <img src={p.set.imageUrl} alt={p.set.name} onError={() => setNoImage(true)} />}
+      <div>
+        <span className="fp-label">Primeira impressão no TCG</span>
+        <b>{p.set.name}</b>
+        <span className="sub">
+          {[p.code, p.rarity === "New" ? "" : (RARITY_PT[p.rarity] ?? p.rarity), date].filter(Boolean).join(" · ")}
+        </span>
+        {p.also && <span className="sub">No mesmo dia: {p.also.join(", ")}</span>}
+      </div>
+    </section>
   );
 }

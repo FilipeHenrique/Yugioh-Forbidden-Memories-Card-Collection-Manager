@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_PRESETS, binderLabel, binderShort, binderSlot, binderSpreads, sameLayout, type BinderLayout, cards, imageUrl, isMonster, kindOf, tcgRenamed,
+  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_PRESETS, binderLabel, binderShort, binderSlot, binderSpreads, sameLayout, type BinderLayout, cards, imageUrl, isMonster, kindOf, tcgRenamed, artDiffers, censoredOf,
   type Card,
 } from "../data";
 import type { AppActions } from "../useAppState";
+import { ArtCompare, ArtFacts } from "./ArtCompare";
 import { CardModal } from "./CardModal";
 import { useDebounced } from "../useDebounced";
 import { useConfirm } from "./ConfirmDialog";
@@ -20,7 +21,9 @@ type Filters = {
   type: string[];
   attribute: string[];
   star: string[];
-  tcg: "" | "yes" | "renamed" | "no";
+  tcg: "" | "yes" | "renamed" | "ocg" | "no";
+  /** Arte alterada no TCG: todas, ou só as que diferem da arte do FM. */
+  art: "" | "censored" | "differs";
   minLevel: string;
   maxLevel: string;
   minAtk: string;
@@ -29,7 +32,7 @@ type Filters = {
 };
 
 const DEFAULT_FILTERS: Filters = {
-  q: "", status: "all", kind: [], type: [], attribute: [], star: [], tcg: "",
+  q: "", status: "all", kind: [], type: [], attribute: [], star: [], tcg: "", art: "",
   minLevel: "", maxLevel: "", minAtk: "", sort: "id", desc: false,
 };
 
@@ -197,13 +200,14 @@ export function CollectionView({ app }: { app: AppActions }) {
       attribute: (c: Card, v: string[] = f.attribute) => !v.length || (isMonster(c) && v.includes(c.attribute ?? "")),
       star: (c: Card, v: string[] = f.star) =>
         !v.length || (isMonster(c) && (v.includes(c.gs1 ?? "") || v.includes(c.gs2 ?? ""))),
-      tcg: (c: Card, v = f.tcg) => !v || (v === "yes" ? !!c.tcgName : v === "renamed" ? tcgRenamed(c) : !c.tcgName),
+      tcg: (c: Card, v = f.tcg) => !v || (v === "yes" ? !!c.tcgName : v === "renamed" ? tcgRenamed(c) : v === "ocg" ? !!c.ocgName : !c.tcgName && !c.ocgName),
+      art: (c: Card, v = f.art) => !v || (v === "differs" ? artDiffers(c.id) : !!censoredOf(c.id)),
       level: (c: Card) =>
         (!f.minLevel && !f.maxLevel) ||
         (isMonster(c) && (c.level ?? 0) >= Number(f.minLevel || 0) && (c.level ?? 0) <= Number(f.maxLevel || 99)),
       atk: (c: Card) => !f.minAtk || (isMonster(c) && (c.atk ?? 0) >= Number(f.minAtk)),
     };
-  }, [f.kind, f.type, f.attribute, f.star, f.tcg, f.minLevel, f.maxLevel, f.minAtk, searchQ]);
+  }, [f.kind, f.type, f.attribute, f.star, f.tcg, f.art, f.minLevel, f.maxLevel, f.minAtk, searchQ]);
   type TestKey = keyof typeof tests;
   const passes = (c: Card, skip?: TestKey) =>
     (Object.keys(tests) as TestKey[]).every((k) => k === skip || (tests[k] as (c: Card) => boolean)(c));
@@ -216,7 +220,7 @@ export function CollectionView({ app }: { app: AppActions }) {
 
   /** Quantas cartas cada opção de cada select deixaria, com os outros filtros (e o status) aplicados. */
   const facets = useMemo(() => {
-    const count = (key: "kind" | "type" | "attribute" | "star" | "tcg", values: string[]) => {
+    const count = (key: "kind" | "type" | "attribute" | "star" | "tcg" | "art", values: string[]) => {
       const pool = cards.filter((c) => statusOk(c) && passes(c, key));
       const multi = key === "kind" || key === "type" || key === "attribute" || key === "star";
       const test = tests[key] as (c: Card, v: string | string[]) => boolean;
@@ -227,7 +231,8 @@ export function CollectionView({ app }: { app: AppActions }) {
       type: count("type", MONSTER_TYPES),
       attribute: count("attribute", ATTRIBUTES),
       star: count("star", GUARDIAN_STARS),
-      tcg: count("tcg", ["yes", "renamed", "no"]),
+      tcg: count("tcg", ["yes", "renamed", "ocg", "no"]),
+      art: count("art", ["censored", "differs"]),
     };
   }, [tests, f.status, collection, wishSet]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Os filtros de monstro não fazem sentido com categoria de magia/armadilha. */
@@ -468,6 +473,27 @@ export function CollectionView({ app }: { app: AppActions }) {
             onInfo={setSelected}
             layout={app.state.binder}
           />
+        ) : f.art ? (
+          <div className="art-grid">
+            {filtered.map((c) => {
+              const owned = !!collection[c.id];
+              return (
+                <article key={c.id} id={`tile-${c.id}`} className={`art-card ${owned ? "owned" : ""} ${flashId === c.id ? "flash" : ""}`}>
+                  <ArtCompare id={c.id} name={c.name} />
+                  <header>
+                    <span className="num">#{String(c.id).padStart(3, "0")}</span>
+                    <button className="tile-name" onClick={() => setSelected(c)} title="Ver detalhes">
+                      {c.name}
+                    </button>
+                  </header>
+                  <ArtFacts c={censoredOf(c.id)!} />
+                  <button className={`art-own ${owned ? "on" : ""}`} aria-pressed={owned} onClick={() => clickTile(c)}>
+                    {owned ? "✓ Tenho" : "Adicionar"}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
         ) : (
         <div className="grid">
           {filtered.map((c) => {
@@ -478,6 +504,11 @@ export function CollectionView({ app }: { app: AppActions }) {
                 <button className="tile-img" onClick={() => clickTile(c)} title={c.tcgName ?? c.name}>
                   <img src={imageUrl(c.id)} alt={c.name} loading="lazy" />
                   {qty > 1 && <span className="qty">×{qty}</span>}
+                  {censoredOf(c.id) && (
+                    <span className="art-badge" title="Arte censurada no TCG">
+                      ◐
+                    </span>
+                  )}
                   <BinderTag id={c.id} layout={app.state.binder} />
                 </button>
                 <div className="tile-foot">
@@ -604,7 +635,15 @@ export function CollectionView({ app }: { app: AppActions }) {
                   on={f.tcg === "renamed"}
                   onClick={() => set("tcg", f.tcg === "renamed" ? "" : "renamed")}
                 />
+                <FacetChip label="Só no Japão" count={facets.tcg.ocg} on={f.tcg === "ocg"} onClick={() => set("tcg", f.tcg === "ocg" ? "" : "ocg")} />
                 <FacetChip label="Só no FM" count={facets.tcg.no} on={f.tcg === "no"} onClick={() => set("tcg", f.tcg === "no" ? "" : "no")} />
+              </div>
+            </section>
+            <section>
+              <h3>Arte censurada no TCG</h3>
+              <div className="fd-chips">
+                <FacetChip label="Todas" count={facets.art.censored} on={f.art === "censored"} onClick={() => set("art", f.art === "censored" ? "" : "censored")} />
+                <FacetChip label="Diferente da do FM" count={facets.art.differs} on={f.art === "differs"} onClick={() => set("art", f.art === "differs" ? "" : "differs")} />
               </div>
             </section>
             {nonMonsterKind && <p className="hint">Tipo, atributo, guardian star, nível e ATK só valem para monstros.</p>}

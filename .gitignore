@@ -6,6 +6,8 @@ dist/
 # web: dados baixados e estado local (em qualquer app)
 **/public/cards/
 **/public/icons/
+**/public/sets/
+**/public/art/
 apps/*/data/
 
 # desktop: build do processo principal e instaladores
@@ -18,5 +20,10 @@ apps/desktop/release/
 !.env.example
 *.env
 *credentials*
+
+# cartas só do Japão: artes baixadas e o que é gerado com elas
+cartas-para-imprimir/montar/artes-japao/
+cartas-para-imprimir/so-no-japao/
+cartas-para-imprimir/folhas/so-no-japao.pdf
 
 __pycache__/

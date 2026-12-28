@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { artPrints, binderShort, cardById, cards, imageUrl, normName, printsIn, SET_CODES, SETS, type Card } from "../data";
+import { artPrints, binderShort, cardById, cards, imageUrl, normName, printsIn, SET_CODES, SETS, shopName, type Card } from "../data";
 import { artStatus, type ArtStatus } from "../myp/artKey";
 import { buildScannerScript } from "../myp/scanner";
 import { buildCartScript } from "../myp/cartScript";
@@ -202,11 +202,15 @@ function OneStore({ app }: { app: AppActions }) {
   );
 }
 
-/** Buscas do script (uma por nome do TCG) para as cartas que faltam ou só as ★. */
+/**
+ * Buscas do script (uma por nome do TCG) para as cartas que faltam ou só as ★. As que nunca
+ * saíram em inglês ficam de fora: buscar por elas só gastaria tempo.
+ */
 export function queriesFor(app: AppActions, sc: Scope): ScanQuery[] {
   const byName = new Map<string, number[]>();
   for (const c of missingCards(app.state.collection, app.state.wishlist, sc)) {
-    const q = c.tcgName ?? c.name;
+    if (!c.tcgName) continue;
+    const q = c.tcgName;
     byName.set(q, [...(byName.get(q) ?? []), c.id]);
   }
   return [...byName].map(([q, fmIds]) => ({ q, fmIds }));
@@ -586,7 +590,7 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
     // só a arte original pelo nome: descarta "(9th artwork)", "(2020)" etc.
     const sameArt = (l: MypListing, id: number) => {
       const c = cardById.get(id);
-      return !!c && normName(l.nameEn) === normName(c.tcgName ?? c.name);
+      return !!c && normName(l.nameEn) === normName(shopName(c));
     };
     let altOut = 0;
     const byCard = new Map<number, { l: MypListing; art: ArtStatus }[]>();
@@ -872,7 +876,7 @@ function PileModal({
                 <span className="box-tag">{g.code}</span>
                 <img src={imageUrl(g.card.id)} alt="" />
                 <div className="pile-name">
-                  <b>{g.card.tcgName ?? g.card.name}</b>
+                  <b>{shopName(g.card)}</b>
                   <small>
                     {g.card.namePt ?? ""}
                     {g.boxes.length > 1 ? ` · também ${g.boxes.slice(1).join(", ")}` : ""}

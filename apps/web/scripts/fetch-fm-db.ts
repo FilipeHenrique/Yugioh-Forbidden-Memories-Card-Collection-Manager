@@ -109,19 +109,23 @@ export function normName(s: string): string {
     .replace(/[^a-z0-9]/g, "");
 }
 
-async function tcgNames(): Promise<{ byPassword: Map<string, string>; byName: Map<string, string> }> {
+async function tcgNames(): Promise<{ byPassword: Map<string, string>; byName: Map<string, string>; printed: Set<string> }> {
   // Base completa do YGOPRODeck, indexada por password (id) e por nome normalizado.
   const res = await fetch("https://db.ygoprodeck.com/api/v7/cardinfo.php");
   if (!res.ok) throw new Error(`YGOPRODeck ${res.status}`);
-  const json = (await res.json()) as { data: { id: number; name: string; card_images?: { id: number }[] }[] };
+  const json = (await res.json()) as { data: { id: number; name: string; card_images?: { id: number }[]; card_sets?: unknown[] }[] };
   const byPassword = new Map<string, string>();
   const byName = new Map<string, string>();
+  // O YGOPRODeck também dá nome em inglês às cartas que só saíram no Japão: só as que têm
+  // algum set do TCG foram mesmo impressas em inglês.
+  const printed = new Set<string>();
   for (const c of json.data) {
     byPassword.set(String(c.id).padStart(8, "0"), c.name);
     for (const img of c.card_images ?? []) byPassword.set(String(img.id).padStart(8, "0"), c.name);
     byName.set(normName(c.name), c.name);
+    if (c.card_sets?.length) printed.add(c.name);
   }
-  return { byPassword, byName };
+  return { byPassword, byName, printed };
 }
 
 /** Nomes oficiais em português (impressões PT do TCG), por password e por nome em inglês. */
@@ -191,16 +195,18 @@ async function main() {
     cards: cards.map((c) => {
       const pw = c.Password ? String(c.Password).padStart(8, "0") : "";
       const notSame = TCG_NOT_SAME.has(c.CardId);
-      const tcgName = notSame
+      const enName = notSame
         ? null
         : (TCG_OVERRIDES[c.CardId] ?? ((pw && names.byPassword.get(pw)) || names.byName.get(normName(c.CardName)) || null));
       const namePt = notSame
         ? null
-        : (!TCG_OVERRIDES[c.CardId] && pw && pt.byPassword.get(pw)) || (tcgName && pt.byEnName.get(normName(tcgName))) || null;
+        : (!TCG_OVERRIDES[c.CardId] && pw && pt.byPassword.get(pw)) || (enName && pt.byEnName.get(normName(enName))) || null;
+      const inTcg = !!enName && names.printed.has(enName);
       return {
         id: c.CardId,
         name: c.CardName,
-        tcgName,
+        tcgName: inTcg ? enName : null,
+        ocgName: inTcg ? null : enName,
         namePt,
         description: c.Description?.replace(/\s+/g, " ").trim() ?? "",
         type: c.Type,
@@ -219,8 +225,9 @@ async function main() {
       .filter((p) => p.CardProbability > 0)
       .map((p) => ({ duelist: p.DuelistId ?? p.Duelist ?? 0, pool: p.PoolType, card: p.CardId, prob: p.CardProbability })),
   };
-  const missing = out.cards.filter((c) => !c.tcgName).length;
-  console.log(`${out.cards.length - missing} com nome TCG, ${missing} sem correspondência`);
+  const ocg = out.cards.filter((c) => c.ocgName).length;
+  const tcg = out.cards.filter((c) => c.tcgName).length;
+  console.log(`${tcg} saíram no TCG, ${ocg} só no Japão, ${out.cards.length - tcg - ocg} só no FM`);
   console.log(`${out.cards.filter((c) => c.namePt).length} com nome em português`);
 
   await mkdir(path.dirname(OUT_JSON), { recursive: true });

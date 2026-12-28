@@ -6,10 +6,13 @@ As fontes ficam em ./molduras/fonts; se alguma faltar, é baixada de novo do yug
 Artes: pacote "Forbidden Memories HD" (Unchiga, X@nder).
 
 Uso (precisa do Pillow: pip install pillow):
-  python montar_carta.py [--tcg] [<id> ...]
+  python montar_carta.py [--tcg | --japao] [<id> ...]
 Sem ids, monta todas as cartas de ./artes. Grava em ../texto-do-jogo (ou ../texto-tcg com --tcg).
+Com --japao, monta as que só saíram no Japão, com as artes de ./artes-japao (baixe antes com
+baixar_artes_japao.py), em ../so-no-japao.
 """
 import json, re, sys, urllib.request
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
@@ -212,24 +215,34 @@ def render(card, art_path):
     return img.convert("RGB")
 
 
+def montar(job):
+    card, art, dest = job
+    render(card, art).save(dest, quality=92, dpi=(600, 600), optimize=True)
+    return dest
+
+
 def main():
     args = sys.argv[1:]
     tcg = "--tcg" in args
-    ids = [int(a) for a in args if a != "--tcg"]
+    japao = "--japao" in args
+    artes = HERE / ("artes-japao" if japao else "artes")
+    ids = [int(a) for a in args if not a.startswith("--")]
     if not ids:
-        ids = sorted(int(p.name[:3]) for p in (HERE / "artes").glob("[0-9][0-9][0-9] *.png"))
+        ids = sorted(int(p.name[:3]) for p in artes.glob("[0-9][0-9][0-9] *.*"))
     ensure_fonts()
     textos = json.loads((HERE / "textos-tcg.json").read_text(encoding="utf8")) if tcg else {}
-    out = HERE.parent / ("texto-tcg" if tcg else "texto-do-jogo")
+    out = HERE.parent / ("so-no-japao" if japao else "texto-tcg" if tcg else "texto-do-jogo")
     out.mkdir(exist_ok=True)
     cards = {c["id"]: c for c in json.loads(DB.read_text(encoding="utf8"))["cards"]}
+    jobs = []
     for cid in ids:
         card = dict(cards[cid])
         card["description"] = textos.get(str(cid), card["description"])
-        art = next((HERE / "artes").glob(f"{cid:03d} *.png"))
-        dest = out / f"{art.stem}.jpg"
-        render(card, art).save(dest, quality=92, dpi=(600, 600), optimize=True)
-        print(dest)
+        art = next(artes.glob(f"{cid:03d} *.*"))
+        jobs.append((card, art, out / f"{art.stem}.jpg"))
+    with ProcessPoolExecutor(min(4, len(jobs) or 1)) as ex:
+        for dest in ex.map(montar, jobs):
+            print(dest)
 
 
 if __name__ == "__main__":

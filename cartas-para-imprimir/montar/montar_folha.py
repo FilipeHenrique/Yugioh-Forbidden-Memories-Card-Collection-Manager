@@ -48,10 +48,12 @@ def main():
     out = Path(__file__).resolve().parents[1] / "folhas"
     out.mkdir(exist_ok=True)
     cards = sorted([*src.glob("*.jpg"), *src.glob("*.png")])
-    pages = [page(cards[i : i + 9]) for i in range(0, len(cards), 9)]
     dest = out / f"{src.name}.pdf"
-    pages[0].save(dest, save_all=True, append_images=pages[1:], resolution=DPI, quality=90)
-    print(dest, len(cards), "cartas,", len(pages), "folhas")
+    # uma folha por vez: cada uma ocupa mais de 100 MB aberta
+    starts = range(0, len(cards), 9)
+    for i in starts:
+        page(cards[i : i + 9]).save(dest, "PDF", append=i > 0, resolution=DPI, quality=90)
+    print(dest, len(cards), "cartas,", len(starts), "folhas")
 
 
 if __name__ == "__main__":

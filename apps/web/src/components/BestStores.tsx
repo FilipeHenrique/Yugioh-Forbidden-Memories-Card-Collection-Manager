@@ -6,7 +6,7 @@
  * o script é colado no console de uma página da MYP e o resultado colado de volta aqui.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { artPrints, cardById, normName } from "../data";
+import { artPrints, cardById, normName, shopName } from "../data";
 import { artStatus } from "../myp/artKey";
 import {
   buildMarketScript, marketListings, marketMinutes, MAX_PRINTS,
@@ -142,7 +142,7 @@ function rankStores(market: MarketScan, collection: Record<number, number>, pref
     if (!matchesPrefs(l, prefs)) continue;
     for (const id of l.fmIds) {
       const c = cardById.get(id);
-      if (!c || collection[id] || normName(l.nameEn) !== normName(c.tcgName ?? c.name)) continue;
+      if (!c || collection[id] || normName(l.nameEn) !== normName(shopName(c))) continue;
       const art = artStatus(id, l, artPrints);
       if (art === "alt" || (art === "unknown" && prefs.hideUnverifiedArt)) continue;
       wanted.add(id);
