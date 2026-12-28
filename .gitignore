@@ -21,4 +21,9 @@ apps/desktop/release/
 *.env
 *credentials*
 
+# cartas só do Japão: artes baixadas e o que é gerado com elas
+cartas-para-imprimir/montar/artes-japao/
+cartas-para-imprimir/so-no-japao/
+cartas-para-imprimir/folhas/so-no-japao.pdf
+
 __pycache__/

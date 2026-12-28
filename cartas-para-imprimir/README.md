@@ -1,6 +1,6 @@
 # Cartas para imprimir
 
-As 16 cartas do Forbidden Memories que não existem como carta de verdade com a mesma arte (fora as 151 que só saíram no Japão), montadas no formato de carta real para quem quiser imprimir e completar a pasta. Não fazem parte do app.
+As 15 cartas que só existem no Forbidden Memories, mais a Dark Magic Ritual, montadas no formato de carta real para quem quiser imprimir e completar a pasta. Não fazem parte do app.
 
 Elas vêm em duas versões, com a mesma arte e a mesma moldura:
 
@@ -14,7 +14,7 @@ Para imprimir direto, a pasta [`folhas/`](folhas/) tem as duas versões em PDF A
 ## Cartas
 
 - **Rituais** (moldura azul, como no jogo): Curse of Millennium Shield, Yamadron Ritual, Gate Guardian Ritual, Ultimate Dragon, Revival of Sennen Genjin, Curse of Tri-Horned Dragon, Revived of Serpent Night Dragon, Contruct of Mask, Puppet Ritual, Cosmo Queen's Prayer e Dark Magic Ritual.
-  - A Dark Magic Ritual existe no TCG como Black Magic Ritual, mas a arte do FM é outra.
+  - A Dark Magic Ritual existe no TCG como Black Magic Ritual, com a mesma arte do FM, então também dá para comprar a de verdade.
   - A Puppet Ritual do TCG tem o mesmo nome, mas é outra carta (um suporte de "Gimmick Puppet").
 - **Equipamento:** Winged Trumpeter.
 - **Armadilhas:** Bear Trap e Invisible Wire.
@@ -25,6 +25,19 @@ No texto do TCG, os sacrifícios de cada ritual são os do próprio jogo, com o 
 A Psycho-Puppet, a Mask of Shine & Dark e a Dark Magic Ritual saem sem password, porque não têm password no jogo.
 
 A Invisible Wire vem em duas versões. A `684 Invisible Wire` usa a arte da versão japonesa do jogo. A `684 Invisible Wire (inglesa)` usa a arte da versão em inglês (o monstro preso nos fios), recriada em alta por [Mr-Artista](https://www.deviantart.com/mr-artista/art/Invisible-Wire-1268906502).
+
+## Cartas que só saíram no Japão
+
+Outras 151 cartas do FM existem de verdade, mas nunca saíram em inglês. Elas também podem ser montadas, com o texto e os dados do jogo e a arte da carta japonesa. Em algumas (Ice Water, Water Girl, Cyber Commander, Arlownay, Fairy of the Fountain, Ill Witch, Water Element), o jogo em inglês usa uma arte censurada, e aqui vai a original.
+
+Elas não ficam no repositório. Para gerar em `so-no-japao/` e em `folhas/so-no-japao.pdf` (17 folhas):
+
+```bash
+cd cartas-para-imprimir/montar
+python baixar_artes_japao.py             # baixa as artes do YGOPRODeck
+python montar_carta.py --japao           # todas; ou só algumas: --japao 25 29
+python montar_folha.py ../so-no-japao
+```
 
 ## Como imprimir
 
@@ -55,6 +68,7 @@ python montar_folha.py ../texto-do-jogo   # PDF A4 com 9 por folha e marcas de c
 ## Créditos
 
 - Artes: pacote "Forbidden Memories HD" (Unchiga, X@nder), do projeto [Yu-Gi-Oh! Forbidden Memories Recompiled](https://github.com/krystalgamer/Yu-Gi-Oh-Forbidden-Memories-Recompiled).
+- Artes das cartas que só saíram no Japão: [YGOPRODeck](https://ygoprodeck.com).
 - Molduras, ícones e fontes: [yugioh-card](https://github.com/kooriookami/yugioh-card), de kooriookami, sob licença MIT (`LICENSE-molduras.txt`).
 - Sacrifícios dos rituais: [Yu-Gi-Oh! FM DB](https://yugioh-fm-db.pages.dev).
 - Yu-Gi-Oh! e as cartas são da Konami. Material de fã, sem fins comerciais.
