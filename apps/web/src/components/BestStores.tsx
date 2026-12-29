@@ -6,7 +6,7 @@
  * o script é colado no console de uma página da MYP e o resultado colado de volta aqui.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { artPrints, cardById, normName, shopName } from "../data";
+import { artPrints, cardById, imageUrl, normName, shopName } from "../data";
 import { artStatus } from "../myp/artKey";
 import {
   buildMarketScript, marketListings, marketMinutes, MAX_PRINTS,
@@ -19,7 +19,7 @@ import type { MarketScan } from "../storage";
 import type { AppActions } from "../useAppState";
 import { desktop } from "../desktop";
 import { useToast } from "./Toast";
-import { ago, brl, BoxesBar, FilterBar, queriesFor, ScanTable, type Scope } from "./MypView";
+import { ago, brl, BoxesBar, FilterBar, LanguageChips, queriesFor, ScanTable, type Scope } from "./MypView";
 
 type StoreListing = MypListing & { store: string };
 
@@ -91,11 +91,12 @@ async function runDesktopScan(app: AppActions, queries: ScanQuery[], mode: RunMo
   setScanProgress({
     i: 0, n: queries.length, q: queries[0].q, done: 0, etaSec: null, elapsedSec: 0, paused: false, phase: "scan",
     prints: 0, offers: 0, stores: 0, throttles: 0, failed: 0, waiting: "",
+    fmId: queries[0].fmIds[0] ?? null, step: "abrindo a MYP", quietSec: 0, recent: [],
   });
   const offProgress = desktop.onMarketProgress(setScanProgress);
   const offCheckpoint = desktop.onMarketCheckpoint((snap) => app.setMarket(combine(base, names, snap, mode, false)));
   try {
-    const reply = await desktop.marketScan(buildMarketScript(queries, artPrints, { ui: false }));
+    const reply = await desktop.marketScan(buildMarketScript(queries, artPrints, { ui: false, languages: app.state.mypPrefs.languages }));
     if (!reply.ok) toast(`A busca parou: ${reply.error}. O que já tinha sido encontrado ficou salvo.`);
     else if (reply.result) {
       const r = reply.result;
@@ -191,6 +192,21 @@ function suggestCombo(ranks: StoreRank[]) {
   return { picks, cards: covered.size, total };
 }
 
+type RankKey = "store" | "cards" | "cost" | "avg";
+/** Colunas do ranking; `dir` é o sentido do primeiro clique (mais cartas, mais barato). */
+const RANK_COLUMNS: { key: RankKey; label: string; right: boolean; dir: 1 | -1 }[] = [
+  { key: "store", label: "Loja", right: false, dir: 1 },
+  { key: "cards", label: "Cartas", right: true, dir: -1 },
+  { key: "cost", label: "Custo", right: true, dir: 1 },
+  { key: "avg", label: "Média", right: true, dir: 1 },
+];
+const RANK_COMPARE: Record<RankKey, (a: StoreRank, b: StoreRank) => number> = {
+  store: (a, b) => a.store.localeCompare(b.store, "pt-BR", { sensitivity: "base" }),
+  cards: (a, b) => a.best.size - b.best.size,
+  cost: (a, b) => a.cost - b.cost,
+  avg: (a, b) => a.cost / a.best.size - b.cost / b.best.size,
+};
+
 export function BestStores({ app }: { app: AppActions }) {
   const { market, mypPrefs: prefs, collection } = app.state;
   const [open, setOpen] = useState<string | null>(null);
@@ -202,6 +218,12 @@ export function BestStores({ app }: { app: AppActions }) {
   const failedQ = useMemo(() => queriesNamed(app, market?.failed ?? []), [market?.failed, collection]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ranked = useMemo(() => (market ? rankStores(market, collection, prefs) : null), [market, collection, prefs]);
+  const [sort, setSort] = useState<{ key: RankKey; dir: 1 | -1 }>({ key: "cards", dir: -1 });
+  // empate mantém a ordem do ranking (mais cartas, depois mais barata)
+  const sorted = useMemo(
+    () => (ranked ? [...ranked.ranks].sort((a, b) => sort.dir * RANK_COMPARE[sort.key](a, b)) : []),
+    [ranked, sort],
+  );
   const combo = useMemo(() => (ranked ? suggestCombo(ranked.ranks) : null), [ranked]);
   const opened = open && ranked?.ranks.find((r) => r.store === open);
 
@@ -312,15 +334,25 @@ export function BestStores({ app }: { app: AppActions }) {
                 <thead>
                   <tr>
                     <th className="r">#</th>
-                    <th>Loja</th>
-                    <th className="r">Cartas</th>
-                    <th className="r">Custo</th>
-                    <th className="r">Média</th>
+                    {RANK_COLUMNS.map((c) => {
+                      const on = sort.key === c.key;
+                      return (
+                        <th
+                          key={c.key}
+                          className={`sortable ${c.right ? "r" : ""} ${on ? "sorted" : ""}`}
+                          aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+                          onClick={() => setSort(on ? { key: c.key, dir: sort.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.dir })}
+                        >
+                          {c.label}
+                          <span className="arrow">{on ? (sort.dir === 1 ? "▲" : "▼") : "↕"}</span>
+                        </th>
+                      );
+                    })}
                     <th></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {ranked.ranks.slice(0, 100).map((r, i) => (
+                  {sorted.slice(0, 100).map((r, i) => (
                     <tr key={r.store} className="clickable" onClick={() => setOpen(r.store)}>
                       <td className="r num">{i + 1}</td>
                       <td>
@@ -340,7 +372,7 @@ export function BestStores({ app }: { app: AppActions }) {
               </table>
             </div>
           ) : (
-            <div className="waiting">Nenhuma oferta passa nos filtros. Tente aceitar mais estados ou tirar o preço máximo.</div>
+            <div className="waiting">Nenhuma oferta passa nos filtros. Tente aceitar mais estados ou idiomas ou tirar o preço máximo.</div>
           )}
           {ranked.ranks.length > 100 && <p className="hint">Mostrando as 100 primeiras de {ranked.ranks.length} lojas.</p>}
         </>
@@ -421,40 +453,64 @@ export const scanPercent = (p: MarketProgress) => (p.n ? Math.min(100, (p.done /
 
 function ProgressPanel({ p }: { p: MarketProgress }) {
   const pct = scanPercent(p);
+  /** Botão clicado e ainda não confirmado pela janela da busca. */
+  const [asked, setAsked] = useState<"pause" | "resume" | "stop" | null>(null);
+  useEffect(() => {
+    if ((asked === "pause" && p.paused) || (asked === "resume" && !p.paused)) setAsked(null);
+  }, [asked, p.paused]);
+  const live =
+    asked === "stop" ? { cls: "wait", text: "Parando…" }
+    : asked === "pause" ? { cls: "wait", text: "Pausando…" }
+    : asked === "resume" ? { cls: "wait", text: "Continuando…" }
+    : p.paused ? { cls: "off", text: "Pausado" }
+    : p.waiting ? { cls: "wait", text: p.waiting }
+    : p.quietSec >= 15 ? { cls: "wait", text: `Esperando a MYP responder há ${fmtDuration(p.quietSec)}…` }
+    : { cls: "on", text: `Buscando: ${p.step}` };
   return (
     <section className="card market-progress" aria-live="polite">
       <div className="mp-row">
-        <span>
-          {p.phase === "retry" ? (
-            <>
-              Repetindo as que deram erro: <i>{p.q}</i>
-            </>
-          ) : (
-            <>
-              <b>{p.done}</b>/{p.n} cartas · <i>{p.q}</i>
-            </>
-          )}
-        </span>
-        <span className="grow" />
+        {p.fmId != null && <img className="mp-card" src={imageUrl(p.fmId)} alt="" />}
+        <div className="mp-now">
+          <b>{p.q}</b>
+          <span className={`mp-live ${live.cls}`}>{live.text}</span>
+          <small>
+            {p.phase === "retry" ? "repetindo as que deram erro" : `${p.done} de ${p.n} cartas prontas (${pct.toFixed(pct < 10 ? 1 : 0)}%)`}
+          </small>
+        </div>
         <span className="mp-time">
           {p.paused ? "pausado" : p.etaSec != null ? `faltam ~${fmtDuration(p.etaSec)}` : ""}
           {p.elapsedSec > 0 && <small> · {fmtDuration(p.elapsedSec)} rodando</small>}
         </span>
-        <button className="ghost" onClick={() => desktop?.pauseMarketScan(!p.paused)}>
+        <button className="ghost" disabled={asked != null} onClick={() => {
+          setAsked(p.paused ? "resume" : "pause");
+          desktop?.pauseMarketScan(!p.paused);
+        }}>
           {p.paused ? "▶ Continuar" : "❚❚ Pausar"}
         </button>
-        <button className="ghost" onClick={() => desktop?.cancelMarketScan()} title="Para e guarda o que já foi encontrado; depois dá para continuar de onde parou">
+        <button className="ghost" disabled={asked === "stop"} onClick={() => {
+          setAsked("stop");
+          desktop?.cancelMarketScan();
+        }} title="Para e guarda o que já foi encontrado; depois dá para continuar de onde parou">
           Parar e guardar
         </button>
       </div>
       <div className="mp-bar">
         <div style={{ width: `${pct.toFixed(1)}%` }} />
       </div>
+      {p.recent.length > 0 && (
+        <ul className="mp-recent" aria-label="Últimas cartas buscadas">
+          {p.recent.map((r) => (
+            <li key={r.q} title={`${r.q}: ${!r.ok ? "deu erro, repete no fim" : r.offers ? `${r.offers} ofertas` : "sem oferta"}`}>
+              <img src={imageUrl(r.fmId)} alt={r.q} />
+              <small className={!r.ok ? "err" : ""}>{!r.ok ? "erro" : r.lowest != null ? brl(r.lowest) : "sem oferta"}</small>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="hint">
         {p.prints} {p.prints === 1 ? "edição" : "edições"} · {p.offers} ofertas · {p.stores} {p.stores === 1 ? "loja" : "lojas"}{p.throttles ? ` · ${p.throttles} ${p.throttles === 1 ? "pausa" : "pausas"}` : ""}
         {p.failed ? ` · ${p.failed} com erro (repete no fim)` : ""} · salva a cada 30 s · dá para usar o resto do app enquanto isso
       </div>
-      {p.waiting && <div className="warn-box">{p.waiting}</div>}
     </section>
   );
 }
@@ -481,7 +537,7 @@ function MarketScanForm({ app, onDone, canClose }: { app: AppActions; onDone: ()
   };
 
   const copyScript = async () => {
-    const text = buildMarketScript(queries, artPrints, { ui: true });
+    const text = buildMarketScript(queries, artPrints, { ui: true, languages: app.state.mypPrefs.languages });
     try {
       await navigator.clipboard.writeText(text);
       toast("Script copiado: cole no console de uma página da MYP");
@@ -496,7 +552,7 @@ function MarketScanForm({ app, onDone, canClose }: { app: AppActions; onDone: ()
         <div>
           <b>Buscar em todas as lojas da MYP</b>
           <p className="hint">
-            Para cada carta, abre a busca da MYP e as {MAX_PRINTS} edições com mais unidades à venda, e junta as ofertas por loja. A MYP
+            Para cada carta, abre a busca da MYP e até {MAX_PRINTS} edições à venda (as mais baratas e as com mais unidades), e junta as ofertas por loja. A MYP
             só mostra as ~20 ofertas mais baratas de cada edição.
           </p>
         </div>
@@ -505,6 +561,10 @@ function MarketScanForm({ app, onDone, canClose }: { app: AppActions; onDone: ()
             ×
           </button>
         )}
+      </div>
+      <div className="mf-row">
+        <span className="hint">Idiomas que você quer</span>
+        <LanguageChips prefs={app.state.mypPrefs} onChange={app.setMypPrefs} />
       </div>
       <div className="mf-row">
         <div className="seg small" role="group" aria-label="Quais cartas buscar">

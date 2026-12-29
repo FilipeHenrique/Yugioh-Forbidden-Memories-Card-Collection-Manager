@@ -12,7 +12,7 @@
  * autocontida (sem imports nem referências a nada fora dela).
  */
 import type { ScanQuery } from "./types";
-import { RARITY_RANKS, type MypPrefs } from "./prefs";
+import { acceptedLanguages, RARITY_RANKS, type MypPrefs } from "./prefs";
 import { createArtMatcher, type ArtPrints } from "./artKey";
 
 type ArtMatcher = ReturnType<typeof createArtMatcher>;
@@ -21,6 +21,8 @@ type ScannerInput = {
   queries: ScanQuery[];
   prefs: MypPrefs;
   rarityRanks: [string, number][];
+  /** Nomes dos idiomas aceitos (vazio = qualquer um). */
+  languages: string[];
   /** Mapa de artes só das cartas buscadas (as demais têm arte única). */
   art: ArtPrints;
   delayMs: number;
@@ -225,6 +227,7 @@ function mypScanner(input: ScannerInput, matcher: ArtMatcher) {
     const price = (l: Listing) => l.price ?? Number.MAX_SAFE_INTEGER;
     const ok = (l: Listing) =>
       (!prefs.conditions.length || prefs.conditions.includes(cond(l.condition))) &&
+      (!input.languages.length || !l.language || input.languages.includes(l.language)) &&
       (prefs.maxPrice == null || (l.price != null && l.price <= prefs.maxPrice));
     const cmp = (a: Listing, b: Listing) =>
       prefs.prefer === "rarity"
@@ -254,6 +257,7 @@ function mypScanner(input: ScannerInput, matcher: ArtMatcher) {
       .join("");
     const filterDesc =
       `${prefs.conditions.length ? prefs.conditions.join("/") : "qualquer estado"}` +
+      `${input.languages.length ? ` · ${input.languages.filter((x) => x !== "Português-Inglês").join("/")}` : ""}` +
       `${prefs.maxPrice != null ? ` · até R$ ${prefs.maxPrice}` : ""}` +
       ` · ${prefs.prefer === "rarity" ? "maior raridade" : "mais barato"}` +
       ` · só a arte do FM`;
@@ -293,6 +297,7 @@ export function buildScannerScript(
     queries,
     prefs,
     rarityRanks: RARITY_RANKS,
+    languages: acceptedLanguages(prefs.languages).names,
     art: { cards: Object.fromEntries(Object.entries(art.cards).filter(([id]) => wanted.has(Number(id)))) },
     delayMs: opts?.delayMs ?? 1000,
     maxPages: opts?.maxPages ?? 3,

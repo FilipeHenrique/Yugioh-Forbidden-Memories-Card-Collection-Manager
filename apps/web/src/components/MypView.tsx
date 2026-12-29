@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { artPrints, binderShort, cardById, cards, imageUrl, normName, printsIn, SET_CODES, SETS, shopName, type Card } from "../data";
 import { artStatus, type ArtStatus } from "../myp/artKey";
 import { buildScannerScript } from "../myp/scanner";
+import { fillBudget } from "../myp/budget";
+import { Flag, LanguageFlag } from "./Flag";
+import { lowestByCondition, saving } from "../myp/lowest";
 import { buildCartScript } from "../myp/cartScript";
-import { CONDITIONS, compareListings, conditionCode, matchesPrefs, rarityRank, type MypPrefs } from "../myp/prefs";
+import { CONDITIONS, compareListings, conditionCode, LANGUAGES, matchesPrefs, rarityRank, type MypPrefs } from "../myp/prefs";
 import type { MypListing, ScanQuery, ScanResult } from "../myp/types";
 import type { MypScan } from "../storage";
 import type { AppActions } from "../useAppState";
@@ -425,6 +428,29 @@ function PasteModal({
 }
 
 /** Preferências numa barra só, em cima da tabela. */
+/** Idiomas aceitos, com bandeira. Nenhum marcado = qualquer idioma. */
+export function LanguageChips({ prefs, onChange }: { prefs: MypPrefs; onChange: (p: Partial<MypPrefs>) => void }) {
+  return (
+    <div className="fb-chips" role="group" aria-label="Idiomas aceitos">
+      {LANGUAGES.map(({ code, label, title }) => {
+        const on = prefs.languages.includes(code);
+        return (
+          <button
+            key={code}
+            type="button"
+            className={`chip lang-chip ${on ? "on" : ""}`}
+            aria-pressed={on}
+            title={title}
+            onClick={() => onChange({ languages: on ? prefs.languages.filter((c) => c !== code) : [...prefs.languages, code] })}
+          >
+            <Flag code={code} /> {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function FilterBar({ prefs, onChange }: { prefs: MypPrefs; onChange: (p: Partial<MypPrefs>) => void }) {
   const toggleCond = (code: string) =>
     onChange({
@@ -441,6 +467,10 @@ export function FilterBar({ prefs, onChange }: { prefs: MypPrefs; onChange: (p: 
         ))}
       </div>
       <span className="fb-sep" />
+      <span className="fb-label" title="Nenhum marcado = qualquer idioma">
+        Idioma
+      </span>
+      <LanguageChips prefs={prefs} onChange={onChange} />
       <label className="fb-field">
         Prioridade
         <select value={prefs.prefer} onChange={(e) => onChange({ prefer: e.target.value as MypPrefs["prefer"] })}>
@@ -449,7 +479,7 @@ export function FilterBar({ prefs, onChange }: { prefs: MypPrefs; onChange: (p: 
         </select>
       </label>
       <label className="fb-field">
-        Até R$
+        Por carta, até R$
         <input
           type="number"
           min={0}
@@ -531,13 +561,13 @@ export function BoxesBar({ prefs, onChange }: { prefs: MypPrefs; onChange: (p: P
 /* Tabela de anúncios + carrinho                                        */
 /* ------------------------------------------------------------------ */
 
-type SortKey = "card" | "set" | "rarity" | "condition" | "price";
+type SortKey = "card" | "set" | "rarity" | "condition" | "price" | "saving";
 type Sort = { key: SortKey; dir: 1 | -1 };
 type Row = { card: Card; l: MypListing; art: ArtStatus; boxes: string[] };
 type BoxFilter = "all" | "only" | "without";
 
 const CONDITION_ORDER = CONDITIONS.map((c) => c.code as string);
-const sortValue: Record<Exclude<SortKey, "card">, (l: MypListing) => number | string> = {
+const sortValue: Record<Exclude<SortKey, "card" | "saving">, (l: MypListing) => number | string> = {
   set: (l) => l.setCode,
   rarity: (l) => rarityRank(l.rarity),
   condition: (l) => {
@@ -548,15 +578,6 @@ const sortValue: Record<Exclude<SortKey, "card">, (l: MypListing) => number | st
 };
 
 /** "Inglês 1st" → "EN", "Português" → "PT". */
-const langShort = (l: string) => {
-  const s = l.toLowerCase();
-  if (s.startsWith("ingl")) return "EN";
-  if (s.startsWith("portug")) return "PT";
-  if (s.startsWith("espan")) return "ES";
-  if (s.startsWith("japon")) return "JP";
-  return l.slice(0, 2).toUpperCase();
-};
-
 export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: AppActions }) {
   const { collection, binder } = app.state;
   const [bestOnly, setBestOnly] = useState(true);
@@ -621,24 +642,34 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
     [groups, boxFilter, opened.length],
   );
 
+  /** Menor preço da MYP por estado, da última busca de Melhores lojas (null = nunca buscou). */
+  const market = app.state.market;
+  const lowest = useMemo(
+    () => (market?.prints.length ? lowestByCondition(market.prints, prefs.hideUnverifiedArt, prefs.languages) : null),
+    [market, prefs.hideUnverifiedArt, prefs.languages],
+  );
+
   const rows = useMemo<Row[]>(() => {
     const flat = shown.flatMap((g) =>
       (bestOnly ? g.items.slice(0, 1) : g.items).map((it) => ({ card: g.card, boxes: g.boxes, ...it })),
     );
     if (sort.key === "card") return sort.dir === 1 ? flat : [...flat].reverse();
-    const val = sortValue[sort.key];
+    const val =
+      sort.key === "saving"
+        ? (r: Row) => saving(r.l.price, lowest?.get(r.card.id), prefs.conditions)
+        : ((get) => (r: Row) => get(r.l))(sortValue[sort.key]);
     return [...flat].sort((a, b) => {
-      const va = val(a.l);
-      const vb = val(b.l);
+      const va = val(a);
+      const vb = val(b);
       const c = typeof va === "string" ? va.localeCompare(vb as string) : va - (vb as number);
       return sort.dir * c || a.card.id - b.card.id;
     });
-  }, [shown, bestOnly, sort]);
+  }, [shown, bestOnly, sort, lowest, prefs.conditions]);
 
   const sortBy = (key: SortKey) =>
-    setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === "rarity" ? -1 : 1 }));
-  const Th = ({ k, children, right }: { k: SortKey; children: string; right?: boolean }) => (
-    <th className={`sortable ${right ? "r" : ""} ${sort.key === k ? "sorted" : ""}`} onClick={() => sortBy(k)}>
+    setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === "rarity" || key === "saving" ? -1 : 1 }));
+  const Th = ({ k, children, right, title }: { k: SortKey; children: string; right?: boolean; title?: string }) => (
+    <th className={`sortable ${right ? "r" : ""} ${sort.key === k ? "sorted" : ""}`} title={title} onClick={() => sortBy(k)}>
       {children}
       <span className="arrow">{sort.key === k ? (sort.dir === 1 ? "▲" : "▼") : "↕"}</span>
     </th>
@@ -655,6 +686,24 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
     });
   const pickedList = scan.listings.filter((l) => picked.has(l.stockId));
   const pickedTotal = pickedList.reduce((s, l) => s + (l.price ?? 0), 0);
+
+  // teto do carrinho: a conta é em centavos para não sobrar erro de arredondamento
+  const budget = prefs.cartBudget;
+  const left = budget == null ? null : (Math.round(budget * 100) - Math.round(pickedTotal * 100)) / 100;
+  /** Completa a seleção com o melhor anúncio das cartas da lista que ainda não têm um escolhido. */
+  const fillToBudget = () => {
+    if (budget == null || left == null) return;
+    if (left < 0) return toast(`A seleção já passa do teto em ${brl(-left)}: tire cartas ou limpe a seleção`);
+    const wish = new Set(app.state.wishlist);
+    const options = shown
+      .filter((g) => !scan.listings.some((l) => picked.has(l.stockId) && l.fmIds.includes(g.card.id)))
+      .map((g) => ({ l: g.items[0].l, wish: wish.has(g.card.id) }));
+    const added = fillBudget(options, budget, pickedTotal);
+    if (!added.length) return toast(options.length ? "Nenhuma outra carta cabe no que sobra do teto" : "Todas as cartas da lista já estão na seleção");
+    setPicked((p) => new Set([...p, ...added.map((l) => l.stockId)]));
+    const out = options.length - added.length;
+    toast(`${added.length} ${added.length === 1 ? "carta selecionada" : "cartas selecionadas"}${out > 0 ? `; ${out} de fora do teto` : ", a lista toda coube no teto"}`);
+  };
 
   const copy = async (which: "myp" | "links", text: string) => {
     try {
@@ -711,10 +760,33 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
             Conferir na pilha ({inBoxes.length})
           </button>
         )}
+        <form
+          className="budget"
+          onSubmit={(e) => {
+            e.preventDefault();
+            fillToBudget();
+          }}
+        >
+          <label className="fb-field" title="Quanto você quer gastar nesta loja, sem o frete">
+            Teto do carrinho R$
+            <input
+              type="number"
+              min={0}
+              step="any"
+              placeholder="—"
+              value={budget ?? ""}
+              onChange={(e) => app.setMypPrefs({ cartBudget: e.target.value === "" ? null : Math.max(0, Number(e.target.value)) })}
+            />
+          </label>
+          <button className="ghost small-btn" disabled={!budget} title="Seleciona o máximo de cartas que cabe no teto: as ★ primeiro, depois as mais baratas. O que já está selecionado fica.">
+            Selecionar até o teto
+          </button>
+        </form>
         <button className="link-btn" onClick={refresh} disabled={refreshing} title="Busca a coleção no banco: cartas adicionadas na web ou no desktop saem da lista">
           {refreshing ? "atualizando…" : "↻ Atualizar"}
         </button>
         <span className="hint">
+          {market?.prints.length ? `preços da MYP: ${ago(market.scannedAt)} · ` : "para comparar com a MYP, rode Melhores lojas · "}
           {shown.length} cartas{altOut > 0 ? ` · ${altOut} anúncios com outra arte ocultos` : ""}
         </span>
       </div>
@@ -745,6 +817,11 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
                 <Th k="price" right>
                   Preço
                 </Th>
+                {lowest && (
+                  <Th k="saving" title="Menor preço em qualquer loja da MYP, por estado, só com a arte do FM. Clique para ordenar pelo que mais economiza.">
+                    Menor na MYP
+                  </Th>
+                )}
                 <th></th>
               </tr>
             </thead>
@@ -781,9 +858,28 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
                   <td title={l.setName}>{l.setCode}</td>
                   <td>{l.rarity}</td>
                   <td title={`${l.condition} · ${l.language} ${l.printing}`}>
-                    {conditionCode(l.condition)} · {langShort(l.language)}
+                    {conditionCode(l.condition)} <LanguageFlag name={l.language} />
                   </td>
                   <td className="r price">{brl(l.price)}</td>
+                  {lowest && (
+                    <td>
+                      <div className="low-prices">
+                        {(lowest.get(card.id) ?? []).map(([cond, o]) => (
+                          <a
+                            key={cond}
+                            href={o.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={l.price != null && o.price! < l.price ? "cheaper" : ""}
+                            title={`${o.condition}: ${brl(o.price)} na ${o.store} · ${o.setCode} ${o.rarity} · ${o.language}`}
+                          >
+                            <small>{cond}</small> {brl(o.price)} <LanguageFlag name={o.language} />
+                          </a>
+                        ))}
+                        {!lowest.has(card.id) && <span className="hint">sem oferta na busca</span>}
+                      </div>
+                    </td>
+                  )}
                   <td>
                     <a href={l.url} target="_blank" rel="noreferrer" aria-label={`Abrir anúncio de ${l.nameEn} na MYP`}>
                       ↗
@@ -809,6 +905,11 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
           <div className="cart-inner">
             <span>
               <b>{pickedList.length}</b> selecionadas · <b className="gold">{brl(pickedTotal)}</b>
+              {left != null && (
+                <span className={left < 0 ? "budget-over" : "budget-left"}>
+                  {left < 0 ? ` · passou ${brl(-left)} do teto` : ` de ${brl(budget)} · ${left > 0 ? `sobram ${brl(left)}` : "no teto"}`}
+                </span>
+              )}
             </span>
             <button className="link-btn" onClick={() => setPicked(new Set())}>
               limpar

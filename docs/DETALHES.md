@@ -67,23 +67,26 @@ Para as cartas do TCG, traz a **primeira impressão**: booster, deck ou promo em
 A aba **Comprar** tem dois modos.
 
 ### Melhores lojas
-Procura na busca geral da MYP as cartas que faltam (ou só as ★) e mostra o **ranking das lojas** que têm mais delas, com o custo de cada uma. Clique numa loja para ver a lista dela, como em **Uma loja**. Uma **combinação sugerida** aponta até 5 lojas que, juntas, cobrem o máximo de cartas pelo menor preço (cada carta na loja mais barata entre elas, sem frete). Os anúncios encontrados também podem ir para o carrinho.
+Procura na busca geral da MYP as cartas que faltam (ou só as ★) e mostra o **ranking das lojas** que têm mais delas, com o custo de cada uma. Clique no título de uma coluna (loja, cartas, custo ou média por carta) para ordenar. Clique numa loja para ver a lista dela, como em **Uma loja**. Uma **combinação sugerida** aponta até 5 lojas que, juntas, cobrem o máximo de cartas pelo menor preço (cada carta na loja mais barata entre elas, sem frete). Os anúncios encontrados também podem ir para o carrinho.
 
 - **Só no desktop a busca é automática:** ela roda numa janela escondida da MYP, sem abrir o navegador, e leva em média 6 a 8 s por carta (o formulário mostra a estimativa antes). Na web, **Copiar script** gera um script para colar no console da MYP e **Colar resultado** traz o resultado de volta.
-- **Acompanhar:** o painel mostra quantas cartas faltam, o tempo restante e há quanto tempo está rodando; o menu lateral mostra a % ao lado de **Comprar**. Dá para **Pausar** e **Continuar**, ou **Parar e guardar** o que já foi encontrado.
+- **Acompanhar:** o painel mostra a imagem da carta que está sendo buscada, o que está sendo lido agora, as últimas cartas prontas com o menor preço achado, quantas faltam, o tempo restante e há quanto tempo está rodando; o menu lateral mostra a % ao lado de **Comprar**. Dá para **Pausar** e **Continuar**, ou **Parar e guardar** o que já foi encontrado.
 - **Não perde o progresso:** a busca é salva no banco a cada 30 s. Se o app fechar no meio, ao abrir de novo aparece **Continuar de onde parou**.
 - **Bloqueio e erros:** se a MYP pedir para ir mais devagar, a busca pausa e repete a mesma carta, cada vez com mais intervalo. Se 3 cartas seguidas falharem, ela espera 10 minutos antes de seguir. As cartas que deram erro são tentadas de novo no fim; as que ainda falharem aparecem com **Tentar de novo só essas**.
+- **Idioma:** a busca só guarda ofertas nos idiomas marcados. A mesma edição mistura idiomas na MYP, então a busca usa o filtro do site para ver primeiro os que você quer. Para incluir outro idioma, marque e busque de novo.
 - **Buscas anteriores:** **Buscar de novo** guarda a busca atual na lista de buscas anteriores (até 5). **Usar esta** volta para uma delas; dá para apagar uma ou várias de uma vez.
-- Para não demorar demais, cada edição de carta traz só as ~20 ofertas mais baratas da MYP: abrir as outras páginas de ofertas aciona a verificação do Cloudflare.
+- Para não demorar demais, cada edição de carta traz só as ~20 ofertas mais baratas da MYP: abrir as outras páginas de ofertas aciona a verificação do Cloudflare. São até 6 edições por carta: as 2 mais baratas e as que têm mais unidades à venda.
 
 ![Melhores lojas](screenshots/buy-best.webp)
 
 ### Uma loja
 Procura cada carta que falta numa loja específica e mostra só os anúncios com **a arte do FM** (veja [Artes](#artes)).
 
-- **Filtros numa barra só:** estado aceito (M, NM, SP, MP, HP, DM), prioridade (mais barato ou maior raridade), preço máximo e "só arte confirmada". Mudar os filtros não exige escanear de novo.
+- **Filtros numa barra só:** estado aceito (M, NM, SP, MP, HP, DM), idioma (com bandeira; começa em português e inglês, e nenhum marcado aceita todos), prioridade (mais barato ou maior raridade), preço máximo por carta e "só arte confirmada". Mudar os filtros não exige escanear de novo.
 - **Tabela:** ordenável por qualquer coluna, com o nome em português e o lugar da carta na pasta. "● arte do FM" indica que a impressão foi confirmada. "● arte não verificada" aparece quando a carta tem várias artes e não deu para confirmar qual é a desta impressão.
 - **Carrinho no rodapé:** selecione os anúncios (o checkbox do cabeçalho pega todos). A seleção fica salva por loja. Dá para copiar como lista da MYP ou com o link de cada anúncio, ou clicar em **Adicionar ao carrinho da MYP** (veja abaixo).
+- **Menor na MYP:** o menor preço de cada carta em qualquer loja, por estado (NM, SP, MP…), só com a arte do FM e nos idiomas marcados. Em verde, os mais baratos que o anúncio desta loja. Passe o mouse para ver a loja e a edição, ou clique para abrir a página na MYP. Clicar no título da coluna ordena pelo que mais economiza nos estados aceitos. Os preços vêm da última busca de **Melhores lojas**, e a idade dela aparece em cima da tabela; sem essa busca, a coluna não aparece.
+- **Teto do carrinho:** digite quanto quer gastar na loja (sem frete) e clique em **Selecionar até o teto**. O app marca o máximo de cartas que cabe no valor: primeiro as ★, depois as mais baratas, com o melhor anúncio de cada uma. O que já estava selecionado fica e conta no total. O rodapé mostra quanto sobra ou quanto passou. O valor fica salvo e vale para todas as lojas, também em **Melhores lojas**.
 - **Lojas em chips:** cada loja escaneada vira um chip no topo, com a idade do scan.
 
 ![Uma loja](screenshots/buy-store.webp)
@@ -224,6 +227,7 @@ apps/
         SettingsView.tsx     configurações (só no desktop)
         CardModal.tsx        detalhes da carta
         ArtCompare.tsx       antes e depois das artes censuradas
+        Flag.tsx             bandeiras dos idiomas
         BackupMenu.tsx       exportar/importar
         ConfirmDialog.tsx    modal de confirmação
         Toast.tsx            avisos curtos ("copiado")
@@ -231,7 +235,9 @@ apps/
         scanner.ts           script que roda na página da loja da MYP (scan)
         marketScanner.ts     busca geral da MYP para "Melhores lojas"
         cartScript.ts        script que põe a seleção no carrinho da MYP
-        prefs.ts             filtros de estado, ranking de raridade e ordenação
+        budget.ts            seleção até o teto do carrinho
+        lowest.ts            menor preço de cada carta na MYP, por estado
+        prefs.ts             filtros de estado e idioma, ranking de raridade e ordenação
         artKey.ts            identificação da impressão e checagem da arte
     server.ts                servidor da web: banco pelo .env + @fm/api
     scripts/
