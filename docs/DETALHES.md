@@ -67,7 +67,7 @@ Para as cartas do TCG, traz a **primeira impressão**: booster, deck ou promo em
 A aba **Comprar** tem dois modos.
 
 ### Melhores lojas
-Procura na busca geral da MYP as cartas que faltam (ou só as ★) e mostra o **ranking das lojas** que têm mais delas, com o custo de cada uma. Clique numa loja para ver a lista dela, como em **Uma loja**. Uma **combinação sugerida** aponta até 5 lojas que, juntas, cobrem o máximo de cartas pelo menor preço (cada carta na loja mais barata entre elas, sem frete). Os anúncios encontrados também podem ir para o carrinho.
+Procura na busca geral da MYP as cartas que faltam (ou só as ★) e mostra o **ranking das lojas** que têm mais delas, com o custo de cada uma. Clique no título de uma coluna (loja, cartas, custo ou média por carta) para ordenar. Clique numa loja para ver a lista dela, como em **Uma loja**. Uma **combinação sugerida** aponta até 5 lojas que, juntas, cobrem o máximo de cartas pelo menor preço (cada carta na loja mais barata entre elas, sem frete). Os anúncios encontrados também podem ir para o carrinho.
 
 - **Só no desktop a busca é automática:** ela roda numa janela escondida da MYP, sem abrir o navegador, e leva em média 6 a 8 s por carta (o formulário mostra a estimativa antes). Na web, **Copiar script** gera um script para colar no console da MYP e **Colar resultado** traz o resultado de volta.
 - **Acompanhar:** o painel mostra a imagem da carta que está sendo buscada, o que está sendo lido agora, as últimas cartas prontas com o menor preço achado, quantas faltam, o tempo restante e há quanto tempo está rodando; o menu lateral mostra a % ao lado de **Comprar**. Dá para **Pausar** e **Continuar**, ou **Parar e guardar** o que já foi encontrado.

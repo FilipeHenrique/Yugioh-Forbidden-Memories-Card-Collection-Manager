@@ -192,6 +192,21 @@ function suggestCombo(ranks: StoreRank[]) {
   return { picks, cards: covered.size, total };
 }
 
+type RankKey = "store" | "cards" | "cost" | "avg";
+/** Colunas do ranking; `dir` é o sentido do primeiro clique (mais cartas, mais barato). */
+const RANK_COLUMNS: { key: RankKey; label: string; right: boolean; dir: 1 | -1 }[] = [
+  { key: "store", label: "Loja", right: false, dir: 1 },
+  { key: "cards", label: "Cartas", right: true, dir: -1 },
+  { key: "cost", label: "Custo", right: true, dir: 1 },
+  { key: "avg", label: "Média", right: true, dir: 1 },
+];
+const RANK_COMPARE: Record<RankKey, (a: StoreRank, b: StoreRank) => number> = {
+  store: (a, b) => a.store.localeCompare(b.store, "pt-BR", { sensitivity: "base" }),
+  cards: (a, b) => a.best.size - b.best.size,
+  cost: (a, b) => a.cost - b.cost,
+  avg: (a, b) => a.cost / a.best.size - b.cost / b.best.size,
+};
+
 export function BestStores({ app }: { app: AppActions }) {
   const { market, mypPrefs: prefs, collection } = app.state;
   const [open, setOpen] = useState<string | null>(null);
@@ -203,6 +218,12 @@ export function BestStores({ app }: { app: AppActions }) {
   const failedQ = useMemo(() => queriesNamed(app, market?.failed ?? []), [market?.failed, collection]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ranked = useMemo(() => (market ? rankStores(market, collection, prefs) : null), [market, collection, prefs]);
+  const [sort, setSort] = useState<{ key: RankKey; dir: 1 | -1 }>({ key: "cards", dir: -1 });
+  // empate mantém a ordem do ranking (mais cartas, depois mais barata)
+  const sorted = useMemo(
+    () => (ranked ? [...ranked.ranks].sort((a, b) => sort.dir * RANK_COMPARE[sort.key](a, b)) : []),
+    [ranked, sort],
+  );
   const combo = useMemo(() => (ranked ? suggestCombo(ranked.ranks) : null), [ranked]);
   const opened = open && ranked?.ranks.find((r) => r.store === open);
 
@@ -313,15 +334,25 @@ export function BestStores({ app }: { app: AppActions }) {
                 <thead>
                   <tr>
                     <th className="r">#</th>
-                    <th>Loja</th>
-                    <th className="r">Cartas</th>
-                    <th className="r">Custo</th>
-                    <th className="r">Média</th>
+                    {RANK_COLUMNS.map((c) => {
+                      const on = sort.key === c.key;
+                      return (
+                        <th
+                          key={c.key}
+                          className={`sortable ${c.right ? "r" : ""} ${on ? "sorted" : ""}`}
+                          aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+                          onClick={() => setSort(on ? { key: c.key, dir: sort.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.dir })}
+                        >
+                          {c.label}
+                          <span className="arrow">{on ? (sort.dir === 1 ? "▲" : "▼") : "↕"}</span>
+                        </th>
+                      );
+                    })}
                     <th></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {ranked.ranks.slice(0, 100).map((r, i) => (
+                  {sorted.slice(0, 100).map((r, i) => (
                     <tr key={r.store} className="clickable" onClick={() => setOpen(r.store)}>
                       <td className="r num">{i + 1}</td>
                       <td>
