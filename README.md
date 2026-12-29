@@ -22,8 +22,8 @@ Funciona no navegador ou como programa para Windows, com as mesmas telas.
 
 ## Comprar na MYP
 
-- **Melhores lojas:** o ranking das lojas que têm mais cartas suas e a combinação mais barata entre elas. No desktop, a busca é automática.
-- **Uma loja:** os anúncios de uma loja só com **a arte do FM** (que nem sempre é a da carta em inglês), com carrinho que vai direto para a MYP e **teto de gasto**: o app escolhe o máximo de cartas que cabe no valor. Ao lado de cada anúncio aparece o **menor preço da MYP** por estado. Os dois modos filtram por **idioma** (português e inglês, por padrão).
+- **Melhores lojas:** o ranking das lojas que têm mais cartas suas e o **carrinho perfeito**: a compra em várias lojas que leva mais cartas dentro do seu limite, com frete. No desktop, a busca é automática.
+- **Uma loja:** os anúncios de uma loja só com **a arte do FM** (que nem sempre é a da carta em inglês), com carrinho que vai direto para a MYP e **limites para montar sozinho**: total, preço por carta e quanto aceitar acima do menor preço da MYP. Ao lado de cada anúncio aparece o **menor preço da MYP** por estado. Os dois modos filtram por **idioma** (português e inglês, por padrão).
 
 As buscas usam sempre o nome da carta no TCG.
 

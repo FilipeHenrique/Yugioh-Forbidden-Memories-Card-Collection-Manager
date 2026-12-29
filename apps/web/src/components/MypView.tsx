@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { artPrints, binderShort, cardById, cards, imageUrl, normName, printsIn, SET_CODES, SETS, shopName, type Card } from "../data";
 import { artStatus, type ArtStatus } from "../myp/artKey";
 import { buildScannerScript } from "../myp/scanner";
-import { fillBudget } from "../myp/budget";
+import { fillBudget, overLowest, pickWithin, type SkipReason } from "../myp/budget";
 import { Flag, LanguageFlag } from "./Flag";
-import { lowestByCondition, saving } from "../myp/lowest";
+import { lowestAccepted, lowestByCondition, saving } from "../myp/lowest";
 import { buildCartScript } from "../myp/cartScript";
 import { CONDITIONS, compareListings, conditionCode, LANGUAGES, matchesPrefs, rarityRank, type MypPrefs } from "../myp/prefs";
 import type { MypListing, ScanQuery, ScanResult } from "../myp/types";
@@ -99,7 +99,7 @@ function ChooseMode({ missing, onPick }: { missing: number; onPick: (m: Mode) =>
             <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
           </svg>
           <b>Melhores lojas</b>
-          <span>Busca o que falta em todas as lojas e mostra quais têm mais cartas, com o custo e a combinação sugerida.</span>
+          <span>Busca o que falta em todas as lojas e mostra quais têm mais cartas, com o custo, e monta o carrinho que leva mais cartas.</span>
           <small>~1 h para tudo · roda no app desktop</small>
         </button>
         <button className="featured" onClick={() => onPick("store")}>
@@ -479,7 +479,7 @@ export function FilterBar({ prefs, onChange }: { prefs: MypPrefs; onChange: (p: 
         </select>
       </label>
       <label className="fb-field">
-        Por carta, até R$
+        Esconder acima de R$
         <input
           type="number"
           min={0}
@@ -578,6 +578,34 @@ const sortValue: Record<Exclude<SortKey, "card" | "saving">, (l: MypListing) => 
 };
 
 /** "Inglês 1st" → "EN", "Português" → "PT". */
+/** Campo numérico de um limite opcional (vazio = sem limite). */
+export function LimitField(props: { label: string; title: string; value: number | null; disabled?: boolean; onChange: (v: number | null) => void }) {
+  return (
+    <label className="fb-field" title={props.title}>
+      {props.label}
+      <input
+        type="number"
+        min={0}
+        step="any"
+        placeholder="—"
+        disabled={props.disabled}
+        value={props.value ?? ""}
+        onChange={(e) => props.onChange(e.target.value === "" ? null : Math.max(0, Number(e.target.value)))}
+      />
+    </label>
+  );
+}
+
+/** "+R$ 0,50" sob o preço: quanto o anúncio está acima do menor da MYP. */
+function OverLowest({ over, max }: { over: number | null; max: number | null }) {
+  if (!over) return null;
+  return (
+    <small className={`over-lowest ${max != null && over > max ? "over" : ""}`} title="Acima do menor preço da MYP, nos estados e idiomas marcados">
+      +{brl(over)}
+    </small>
+  );
+}
+
 export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs; app: AppActions }) {
   const { collection, binder } = app.state;
   const [bestOnly, setBestOnly] = useState(true);
@@ -649,10 +677,24 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
     [market, prefs.hideUnverifiedArt, prefs.languages],
   );
 
+  const pickedList = useMemo(() => scan.listings.filter((l) => picked.has(l.stockId)), [scan, picked]);
+  const [wantPicked, setWantPicked] = useState(false);
+  /** Mostrando só o que vai para o carrinho (sem nada selecionado, volta a lista toda). */
+  const onlyPicked = wantPicked && pickedList.length > 0;
+  useEffect(() => {
+    if (!pickedList.length) setWantPicked(false); // esvaziou: a próxima marcada não religa o filtro
+  }, [pickedList.length]);
+
   const rows = useMemo<Row[]>(() => {
-    const flat = shown.flatMap((g) =>
-      (bestOnly ? g.items.slice(0, 1) : g.items).map((it) => ({ card: g.card, boxes: g.boxes, ...it })),
-    );
+    // só as selecionadas: sem os outros filtros, para mostrar tudo o que o rodapé soma
+    const flat: Row[] = onlyPicked
+      ? pickedList
+          .flatMap((l) => {
+            const card = cardById.get(l.fmIds.find((id) => !collection[id]) ?? l.fmIds[0]);
+            return card ? [{ card, l, art: artStatus(card.id, l, artPrints), boxes: printsIn(card.id, prefs.openedSets) }] : [];
+          })
+          .sort((a, b) => a.card.id - b.card.id)
+      : shown.flatMap((g) => (bestOnly ? g.items.slice(0, 1) : g.items).map((it) => ({ card: g.card, boxes: g.boxes, ...it })));
     if (sort.key === "card") return sort.dir === 1 ? flat : [...flat].reverse();
     const val =
       sort.key === "saving"
@@ -664,7 +706,7 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
       const c = typeof va === "string" ? va.localeCompare(vb as string) : va - (vb as number);
       return sort.dir * c || a.card.id - b.card.id;
     });
-  }, [shown, bestOnly, sort, lowest, prefs.conditions]);
+  }, [shown, bestOnly, sort, lowest, prefs.conditions, prefs.openedSets, onlyPicked, pickedList, collection]);
 
   const sortBy = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === "rarity" || key === "saving" ? -1 : 1 }));
@@ -684,25 +726,51 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
       else n.add(id);
       return n;
     });
-  const pickedList = scan.listings.filter((l) => picked.has(l.stockId));
   const pickedTotal = pickedList.reduce((s, l) => s + (l.price ?? 0), 0);
 
   // teto do carrinho: a conta é em centavos para não sobrar erro de arredondamento
   const budget = prefs.cartBudget;
   const left = budget == null ? null : (Math.round(budget * 100) - Math.round(pickedTotal * 100)) / 100;
   /** Completa a seleção com o melhor anúncio das cartas da lista que ainda não têm um escolhido. */
-  const fillToBudget = () => {
-    if (budget == null || left == null) return;
-    if (left < 0) return toast(`A seleção já passa do teto em ${brl(-left)}: tire cartas ou limpe a seleção`);
+  /** O limite sobre o menor da MYP só vale com os preços da MYP para comparar. */
+  const maxOver = lowest ? prefs.cartMaxOver : null;
+  const hasLimit = budget != null || prefs.cartMaxCard != null || maxOver != null;
+  const lowOf = (id: number) => lowestAccepted(lowest?.get(id), prefs.conditions);
+  /** "Desfazer" do aviso: volta a seleção (e os limites) de antes. */
+  const undo = (before: Partial<MypPrefs> = {}) => {
+    const ids = new Set(picked);
+    return ids.size || Object.keys(before).length
+      ? { label: "Desfazer", onClick: () => (setPicked(ids), app.setMypPrefs(before)) }
+      : undefined;
+  };
+  const clearCart = () => {
+    const { cartBudget, cartMaxCard, cartMaxOver } = prefs;
+    toast("Limites e seleção limpos", undo({ cartBudget, cartMaxCard, cartMaxOver }));
+    app.setMypPrefs({ cartBudget: null, cartMaxCard: null, cartMaxOver: null });
+    setPicked(new Set());
+  };
+  /** Refaz a seleção do zero com os limites atuais. */
+  const fillCart = () => {
+    if (!hasLimit) return;
     const wish = new Set(app.state.wishlist);
-    const options = shown
-      .filter((g) => !scan.listings.some((l) => picked.has(l.stockId) && l.fmIds.includes(g.card.id)))
-      .map((g) => ({ l: g.items[0].l, wish: wish.has(g.card.id) }));
-    const added = fillBudget(options, budget, pickedTotal);
-    if (!added.length) return toast(options.length ? "Nenhuma outra carta cabe no que sobra do teto" : "Todas as cartas da lista já estão na seleção");
-    setPicked((p) => new Set([...p, ...added.map((l) => l.stockId)]));
-    const out = options.length - added.length;
-    toast(`${added.length} ${added.length === 1 ? "carta selecionada" : "cartas selecionadas"}${out > 0 ? `; ${out} de fora do teto` : ", a lista toda coube no teto"}`);
+    const skipped: Record<SkipReason, number> = { card: 0, over: 0, unknown: 0 };
+    const options = shown.flatMap((g) => {
+      const l = pickWithin(g.items.map((it) => it.l), { maxCard: prefs.cartMaxCard, maxOver }, lowOf(g.card.id));
+      if (typeof l !== "string") return [{ l, wish: wish.has(g.card.id) }];
+      skipped[l]++;
+      return [];
+    });
+    const added = fillBudget(options, budget, 0);
+    setPicked(new Set(added.map((l) => l.stockId)));
+    const noRoom = options.filter((o) => !added.includes(o.l)).length;
+    const why = [
+      skipped.card && `${skipped.card} acima do preço por carta`,
+      skipped.over && `${skipped.over} mais de ${brl(maxOver)} acima da MYP`,
+      skipped.unknown && `${skipped.unknown} sem preço da MYP para comparar`,
+      noRoom && `${noRoom} sem espaço no total`,
+    ].filter(Boolean);
+    const got = !added.length ? "Nenhuma carta dentro dos limites" : `${added.length} ${added.length === 1 ? "carta selecionada" : "cartas selecionadas"}`;
+    toast(`${got}${why.length ? `. De fora: ${why.join(", ")}` : ""}`, undo());
   };
 
   const copy = async (which: "myp" | "links", text: string) => {
@@ -737,9 +805,43 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
 
   return (
     <>
+      <form
+        className="filter-bar"
+        onSubmit={(e) => {
+          e.preventDefault();
+          fillCart();
+        }}
+      >
+        <span className="fb-label">Montar carrinho</span>
+        <LimitField label="Total até R$" title="Quanto você quer gastar nesta loja, sem o frete" value={budget} onChange={(v) => app.setMypPrefs({ cartBudget: v })} />
+        <LimitField label="Cartas até R$" title="Não seleciona cartas mais caras que isto (elas continuam na lista)" value={prefs.cartMaxCard} onChange={(v) => app.setMypPrefs({ cartMaxCard: v })} />
+        <LimitField
+          label="Até R$ a mais que a MYP"
+          title={lowest ? "Por carta: quanto você aceita pagar acima do menor preço dela na MYP, nos estados e idiomas marcados. 0 = só pelo menor preço" : "Rode Melhores lojas para ter os preços da MYP"}
+          value={prefs.cartMaxOver}
+          disabled={!lowest}
+          onChange={(v) => app.setMypPrefs({ cartMaxOver: v })}
+        />
+        <button className="ghost small-btn cart-fill" disabled={!hasLimit} title="Seleciona o máximo de cartas dentro dos limites preenchidos: as ★ primeiro, depois as mais baratas. Refaz a seleção do zero.">
+          Selecionar cartas
+        </button>
+        <button
+          type="button"
+          className="ghost small-btn cart-fill"
+          disabled={!pickedList.length && prefs.cartBudget == null && prefs.cartMaxCard == null && prefs.cartMaxOver == null}
+          title="Esvazia os três limites e desmarca todas as cartas"
+          onClick={clearCart}
+        >
+          Limpar
+        </button>
+      </form>
       <div className="table-tools">
+        <label className="fb-check" title="Mostra tudo o que vai para o carrinho, mesmo o que os filtros esconderiam">
+          <input type="checkbox" checked={onlyPicked} disabled={!pickedList.length} onChange={(e) => setWantPicked(e.target.checked)} />
+          Só as selecionadas ({pickedList.length})
+        </label>
         <label className="fb-check">
-          <input type="checkbox" checked={bestOnly} onChange={(e) => setBestOnly(e.target.checked)} />
+          <input type="checkbox" checked={bestOnly} disabled={onlyPicked} onChange={(e) => setBestOnly(e.target.checked)} />
           Só a melhor de cada
         </label>
         {opened.length > 0 && (
@@ -760,34 +862,12 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
             Conferir na pilha ({inBoxes.length})
           </button>
         )}
-        <form
-          className="budget"
-          onSubmit={(e) => {
-            e.preventDefault();
-            fillToBudget();
-          }}
-        >
-          <label className="fb-field" title="Quanto você quer gastar nesta loja, sem o frete">
-            Teto do carrinho R$
-            <input
-              type="number"
-              min={0}
-              step="any"
-              placeholder="—"
-              value={budget ?? ""}
-              onChange={(e) => app.setMypPrefs({ cartBudget: e.target.value === "" ? null : Math.max(0, Number(e.target.value)) })}
-            />
-          </label>
-          <button className="ghost small-btn" disabled={!budget} title="Seleciona o máximo de cartas que cabe no teto: as ★ primeiro, depois as mais baratas. O que já está selecionado fica.">
-            Selecionar até o teto
-          </button>
-        </form>
         <button className="link-btn" onClick={refresh} disabled={refreshing} title="Busca a coleção no banco: cartas adicionadas na web ou no desktop saem da lista">
           {refreshing ? "atualizando…" : "↻ Atualizar"}
         </button>
         <span className="hint">
           {market?.prints.length ? `preços da MYP: ${ago(market.scannedAt)} · ` : "para comparar com a MYP, rode Melhores lojas · "}
-          {shown.length} cartas{altOut > 0 ? ` · ${altOut} anúncios com outra arte ocultos` : ""}
+          {onlyPicked ? `mostrando só as selecionadas` : `${shown.length} cartas`}{altOut > 0 ? ` · ${altOut} anúncios com outra arte ocultos` : ""}
         </span>
       </div>
 
@@ -860,7 +940,10 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
                   <td title={`${l.condition} · ${l.language} ${l.printing}`}>
                     {conditionCode(l.condition)} <LanguageFlag name={l.language} />
                   </td>
-                  <td className="r price">{brl(l.price)}</td>
+                  <td className="r price">
+                    {brl(l.price)}
+                    <OverLowest over={overLowest(l.price, lowOf(card.id))} max={maxOver} />
+                  </td>
                   {lowest && (
                     <td>
                       <div className="low-prices">
@@ -904,10 +987,10 @@ export function ScanTable({ scan, prefs, app }: { scan: MypScan; prefs: MypPrefs
         <footer className="cart-footer">
           <div className="cart-inner">
             <span>
-              <b>{pickedList.length}</b> selecionadas · <b className="gold">{brl(pickedTotal)}</b>
+              <b>{pickedList.length}</b> {pickedList.length === 1 ? "selecionada" : "selecionadas"} · <b className="gold">{brl(pickedTotal)}</b>
               {left != null && (
                 <span className={left < 0 ? "budget-over" : "budget-left"}>
-                  {left < 0 ? ` · passou ${brl(-left)} do teto` : ` de ${brl(budget)} · ${left > 0 ? `sobram ${brl(left)}` : "no teto"}`}
+                  {left < 0 ? ` · passou ${brl(-left)} do total` : ` de ${brl(budget)} · ${left > 0 ? `sobram ${brl(left)}` : "no limite"}`}
                 </span>
               )}
             </span>

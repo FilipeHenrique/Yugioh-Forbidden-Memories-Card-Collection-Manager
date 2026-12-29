@@ -47,6 +47,16 @@ export type MypPrefs = {
   maxPrice: number | null;
   /** Teto do total do carrinho de uma loja, em R$ (sem frete). null = sem teto. */
   cartBudget: number | null;
+  /** Ao montar o carrinho, só seleciona cartas até este preço, em R$. null = sem limite. */
+  cartMaxCard: number | null;
+  /** Ao montar o carrinho, quanto aceita pagar por carta acima do menor preço da MYP, em R$. null = sem limite. */
+  cartMaxOver: number | null;
+  /** Carrinho perfeito (várias lojas): total em R$ com frete, preço por carta e número de lojas. null = sem limite. */
+  perfectBudget: number | null;
+  perfectMaxCard: number | null;
+  perfectMaxStores: number | null;
+  /** Frete estimado por loja, em R$: entra no custo-benefício do ranking e no carrinho perfeito. null = sem frete. */
+  shipping: number | null;
   /** Esconde anúncios cuja arte não deu para confirmar (cartas com várias artes). */
   hideUnverifiedArt: boolean;
   /** Sets das boxes que você abriu (LOB, MRD...): as cartas que saem nelas ganham um selo na loja. */
@@ -59,6 +69,12 @@ export const defaultPrefs = (): MypPrefs => ({
   prefer: "price",
   maxPrice: null,
   cartBudget: null,
+  cartMaxCard: null,
+  cartMaxOver: null,
+  perfectBudget: null,
+  perfectMaxCard: null,
+  perfectMaxStores: 5,
+  shipping: 20,
   hideUnverifiedArt: false,
   openedSets: [],
 });

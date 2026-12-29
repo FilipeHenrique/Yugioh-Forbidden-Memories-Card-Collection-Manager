@@ -67,7 +67,7 @@ const seed = JSON.stringify({
     collection,
     wishlist: [20, 350, 375, 700, 711, ...[...inScan].slice(0, 6)],
     scans: [{ store: scan.store, scannedAt: new Date(now - 2 * 3600e3).toISOString(), listings: scan.listings }],
-    mypPrefs: { conditions: ["M", "NM", "SP"], prefer: "price", maxPrice: null, hideUnverifiedArt: false },
+    mypPrefs: { conditions: ["M", "NM", "SP"], prefer: "price", maxPrice: null, hideUnverifiedArt: false, perfectBudget: 100 },
     binder: { rows: 3, cols: 3 },
     // um anúncio já escolhido na loja: aparece selecionado no carrinho
     cartPicks: { [scan.store]: scan.listings.filter((l) => l.setCode === "LOB").map((l) => l.stockId).slice(0, 1) },
@@ -209,6 +209,8 @@ await shot("buy-paste");
 
 await go({ "fm-collection:myp-mode": "best" });
 await clickText(".sb-nav button", "Comprar");
+await sleep(800);
+await click(".perfect-form button");
 await sleep(800);
 await shot("buy-best");
 

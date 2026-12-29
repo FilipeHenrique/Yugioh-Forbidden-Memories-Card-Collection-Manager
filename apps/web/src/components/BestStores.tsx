@@ -18,6 +18,7 @@ import type { MypListing } from "../myp/types";
 import type { MarketScan } from "../storage";
 import type { AppActions } from "../useAppState";
 import { desktop } from "../desktop";
+import { PerfectCart, type MadeCart } from "./PerfectCart";
 import { useToast } from "./Toast";
 import { ago, brl, BoxesBar, FilterBar, LanguageChips, queriesFor, ScanTable, type Scope } from "./MypView";
 
@@ -27,6 +28,8 @@ type StoreRank = {
   store: string;
   /** Melhor anúncio de cada carta que falta, nessa loja. */
   best: Map<number, StoreListing>;
+  /** O mais barato de cada carta, mesmo quando a prioridade é raridade. */
+  cheapest: Map<number, StoreListing>;
   cost: number;
   listings: StoreListing[];
 };
@@ -131,9 +134,6 @@ const queriesNamed = (app: AppActions, names: string[]) => {
   return queriesFor(app, "missing").filter((q) => want.has(q.q));
 };
 
-/** Quantas lojas a combinação sugerida usa, no máximo. */
-const MAX_COMBO = 5;
-
 /** Anúncios que servem (estado, preço, arte) agrupados por loja, do que tem mais cartas para o que tem menos. */
 function rankStores(market: MarketScan, collection: Record<number, number>, prefs: MypPrefs) {
   const cmp = compareListings(prefs);
@@ -148,10 +148,12 @@ function rankStores(market: MarketScan, collection: Record<number, number>, pref
       if (art === "alt" || (art === "unknown" && prefs.hideUnverifiedArt)) continue;
       wanted.add(id);
       let r = byStore.get(l.store);
-      if (!r) byStore.set(l.store, (r = { store: l.store, best: new Map(), cost: 0, listings: [] }));
+      if (!r) byStore.set(l.store, (r = { store: l.store, best: new Map(), cheapest: new Map(), cost: 0, listings: [] }));
       if (!r.listings.includes(l)) r.listings.push(l);
       const cur = r.best.get(id);
       if (!cur || cmp(l, cur) < 0) r.best.set(id, l);
+      const low = r.cheapest.get(id);
+      if (l.price != null && (!low || l.price < low.price!)) r.cheapest.set(id, l);
     }
   }
   const ranks = [...byStore.values()];
@@ -160,57 +162,36 @@ function rankStores(market: MarketScan, collection: Record<number, number>, pref
   return { ranks, wanted };
 }
 
-/**
- * Combinação gulosa: pega a loja que cobre mais cartas ainda não cobertas (empate: a mais
- * barata nessas cartas), até MAX_COMBO lojas ou até a próxima acrescentar menos de 2.
- */
-function suggestCombo(ranks: StoreRank[]) {
-  const covered = new Map<number, number>(); // carta → preço escolhido
-  const picks: { store: string; added: number }[] = [];
-  const pool = [...ranks];
-  while (picks.length < MAX_COMBO) {
-    let best: { r: StoreRank; added: number; cost: number } | null = null;
-    for (const r of pool) {
-      let added = 0;
-      let cost = 0;
-      for (const [id, l] of r.best)
-        if (!covered.has(id)) {
-          added++;
-          cost += l.price ?? 0;
-        }
-      if (added && (!best || added > best.added || (added === best.added && cost < best.cost))) best = { r, added, cost };
-    }
-    if (!best || (picks.length > 0 && best.added < 2)) break;
-    picks.push({ store: best.r.store, added: best.added });
-    pool.splice(pool.indexOf(best.r), 1);
-    for (const [id, l] of best.r.best) if (!covered.has(id)) covered.set(id, l.price ?? 0);
-  }
-  // custo final: cada carta na loja mais barata entre as escolhidas
-  const chosen = ranks.filter((r) => picks.some((p) => p.store === r.store));
-  let total = 0;
-  for (const id of covered.keys()) total += Math.min(...chosen.filter((r) => r.best.has(id)).map((r) => r.best.get(id)!.price ?? 0));
-  return { picks, cards: covered.size, total };
-}
-
-type RankKey = "store" | "cards" | "cost" | "avg";
+type RankKey = "store" | "cards" | "cost" | "avg" | "value";
 /** Colunas do ranking; `dir` é o sentido do primeiro clique (mais cartas, mais barato). */
-const RANK_COLUMNS: { key: RankKey; label: string; right: boolean; dir: 1 | -1 }[] = [
+const RANK_COLUMNS: { key: RankKey; label: string; right: boolean; dir: 1 | -1; title?: string }[] = [
   { key: "store", label: "Loja", right: false, dir: 1 },
   { key: "cards", label: "Cartas", right: true, dir: -1 },
   { key: "cost", label: "Custo", right: true, dir: 1 },
-  { key: "avg", label: "Média", right: true, dir: 1 },
+  { key: "avg", label: "Média", right: true, dir: 1, title: "Custo dividido pelas cartas, sem frete" },
+  {
+    key: "value",
+    label: "Custo-benefício",
+    right: true,
+    dir: 1,
+    title: "Quanto sai cada carta com o frete dividido entre elas: quanto menor, melhor. Lojas com poucas cartas ficam caras porque o frete pesa mais",
+  },
 ];
-const RANK_COMPARE: Record<RankKey, (a: StoreRank, b: StoreRank) => number> = {
+/** Preço de cada carta com o frete dividido entre elas: junta quantidade e preço num número só. */
+const perCard = (r: StoreRank, shipping: number) => (r.cost + shipping) / r.best.size;
+const RANK_COMPARE: Record<RankKey, (a: StoreRank, b: StoreRank, shipping: number) => number> = {
   store: (a, b) => a.store.localeCompare(b.store, "pt-BR", { sensitivity: "base" }),
   cards: (a, b) => a.best.size - b.best.size,
   cost: (a, b) => a.cost - b.cost,
   avg: (a, b) => a.cost / a.best.size - b.cost / b.best.size,
+  value: (a, b, shipping) => perCard(a, shipping) - perCard(b, shipping),
 };
 
 export function BestStores({ app }: { app: AppActions }) {
   const { market, mypPrefs: prefs, collection } = app.state;
   const [open, setOpen] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [made, setMade] = useState<MadeCart>(null);
   const progress = useScanProgress();
   const running = progress != null;
   const toast = useToast();
@@ -219,12 +200,12 @@ export function BestStores({ app }: { app: AppActions }) {
 
   const ranked = useMemo(() => (market ? rankStores(market, collection, prefs) : null), [market, collection, prefs]);
   const [sort, setSort] = useState<{ key: RankKey; dir: 1 | -1 }>({ key: "cards", dir: -1 });
+  const shipping = prefs.shipping ?? 0;
   // empate mantém a ordem do ranking (mais cartas, depois mais barata)
   const sorted = useMemo(
-    () => (ranked ? [...ranked.ranks].sort((a, b) => sort.dir * RANK_COMPARE[sort.key](a, b)) : []),
-    [ranked, sort],
+    () => (ranked ? [...ranked.ranks].sort((a, b) => sort.dir * RANK_COMPARE[sort.key](a, b, shipping)) : []),
+    [ranked, sort, shipping],
   );
-  const combo = useMemo(() => (ranked ? suggestCombo(ranked.ranks) : null), [ranked]);
   const opened = open && ranked?.ranks.find((r) => r.store === open);
 
   if (opened && market)
@@ -261,7 +242,7 @@ export function BestStores({ app }: { app: AppActions }) {
       {running && <ProgressPanel p={progress} />}
       {!market && app.state.marketHistory.length > 0 && <HistoryPanel app={app} disabled={running} />}
 
-      {market && ranked && combo && (
+      {market && ranked && (
         <>
           <div className="store-chips">
             <span className="hint">
@@ -304,30 +285,15 @@ export function BestStores({ app }: { app: AppActions }) {
           {app.state.marketHistory.length > 0 && <HistoryPanel app={app} disabled={running} />}
           <FilterBar prefs={prefs} onChange={app.setMypPrefs} />
 
-          {combo.picks.length > 0 && (
-            <section className="card combo">
-              <h2>Combinação sugerida</h2>
-              <p>
-                {combo.picks.map((p, i) => (
-                  <span key={p.store}>
-                    {i > 0 && " + "}
-                    <button className="link-btn" onClick={() => setOpen(p.store)}>
-                      {p.store}
-                    </button>{" "}
-                    <small>
-                      ({i > 0 ? "+" : ""}
-                      {p.added})
-                    </small>
-                  </span>
-                ))}
-              </p>
-              <p className="hint">
-                <b className="gold">{combo.cards}</b> de {ranked.wanted.size} cartas encontradas, por <b className="gold">{brl(combo.total)}</b>{" "}
-                (cada carta na loja mais barata entre essas; sem frete).
-              </p>
-            </section>
+          {ranked.ranks.length > 0 && (
+            <PerfectCart made={made} setMade={setMade} stores={ranked.ranks} wanted={ranked.wanted.size} prefs={prefs} onChange={app.setMypPrefs} onOpen={setOpen} />
           )}
 
+          {ranked.ranks.length > 0 && (
+            <div className="table-tools">
+              <span className="hint">Custo-benefício = (custo + {brl(shipping)} de frete) ÷ cartas. Quanto menor, melhor.</span>
+            </div>
+          )}
           {ranked.ranks.length ? (
             <div className="listings-box">
               <table className="listings ranking">
@@ -340,6 +306,7 @@ export function BestStores({ app }: { app: AppActions }) {
                         <th
                           key={c.key}
                           className={`sortable ${c.right ? "r" : ""} ${on ? "sorted" : ""}`}
+                          title={c.title}
                           aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
                           onClick={() => setSort(on ? { key: c.key, dir: sort.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.dir })}
                         >
@@ -363,6 +330,9 @@ export function BestStores({ app }: { app: AppActions }) {
                       </td>
                       <td className="r price">{brl(r.cost)}</td>
                       <td className="r">{brl(r.cost / r.best.size)}</td>
+                      <td className="r">
+                        {brl(perCard(r, shipping))} <small className="muted">/carta</small>
+                      </td>
                       <td className="r">
                         <span className="link-btn">ver lista →</span>
                       </td>
