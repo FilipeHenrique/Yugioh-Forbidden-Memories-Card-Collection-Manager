@@ -151,6 +151,10 @@ ipcMain.handle("fm:open-data-folder", () => shell.openPath(configDir()));
  */
 const MYP_START = "https://mypcards.com/yugioh";
 let marketWin: BrowserWindow | null = null;
+/** O script já está rodando na janela (antes disso, a MYP ainda está abrindo). */
+let marketReady = false;
+let marketPaused = false;
+let marketCancelled = false;
 
 const isChallenge = (title: string) => /just a moment|um momento|attention required/i.test(title);
 
@@ -162,8 +166,16 @@ function openMarketWindow(): Promise<BrowserWindow> {
       show: false,
       title: "MYP Cards · FM Collection",
       autoHideMenuBar: true,
-      webPreferences: { partition: "persist:myp", contextIsolation: true, sandbox: true, nodeIntegration: false },
+      webPreferences: {
+        partition: "persist:myp",
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        // janela escondida: sem isto o Chromium atrasa os timers dela em até 1 minuto
+        backgroundThrottling: false,
+      },
     });
+    marketWin = w;
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     const timer = setTimeout(() => {
       fail(new Error("a MYP não abriu (sem internet ou verificação não resolvida)"));
@@ -203,15 +215,19 @@ function openMarketWindow(): Promise<BrowserWindow> {
   });
 }
 
+/** Muda os flags do script e avisa, para a pausa/parada valer na hora. */
+const signalMarket = (w: BrowserWindow, set: string) =>
+  w.webContents.executeJavaScript(`${set}; window.__fmMarketSignal?.(); null`, true).catch(() => {});
+
 ipcMain.handle("fm:market-scan", async (e, script: unknown) => {
   if (typeof script !== "string") return { ok: false, error: "script inválido" };
   if (marketWin) return { ok: false, error: "já tem um scan rodando" };
+  marketReady = marketPaused = marketCancelled = false;
   const sender = e.sender;
   let poll: NodeJS.Timeout | undefined;
   let checkpoint: NodeJS.Timeout | undefined;
   try {
-    marketWin = await openMarketWindow();
-    const w = marketWin;
+    const w = await openMarketWindow();
     const pull = (expr: string, channel: string) => {
       if (w.isDestroyed()) return;
       w.webContents
@@ -225,29 +241,39 @@ ipcMain.handle("fm:market-scan", async (e, script: unknown) => {
       () => pull("window.__fmMarketSnapshot ? window.__fmMarketSnapshot() : null", "fm:market-checkpoint"),
       30_000,
     );
-    const result = await w.webContents.executeJavaScript(script, true);
+    const gone = new Promise<never>((_ok, fail) => {
+      w.once("closed", () => fail(new Error("janela da MYP fechada")));
+      w.webContents.once("render-process-gone", () => fail(new Error("a página da MYP travou")));
+    });
+    const running = w.webContents.executeJavaScript(script, true);
+    marketReady = true;
+    if (marketPaused) await signalMarket(w, "window.__fmMarketPaused = true"); // pausado enquanto a MYP abria
+    const result = await Promise.race([running, gone]);
     return { ok: true, result };
   } catch (err) {
+    // "Parar" enquanto a MYP abria: nada foi buscado, e não é erro
+    if (marketCancelled) return { ok: true, result: { prints: [], failed: [], done: [], partial: true } };
     return { ok: false, error: (err as Error)?.message ?? String(err) };
   } finally {
     clearInterval(poll);
     clearInterval(checkpoint);
-    const w = marketWin;
+    const w = marketWin as BrowserWindow | null; // quem atribui é openMarketWindow
     marketWin = null;
+    marketReady = false;
     if (w && !w.isDestroyed()) w.destroy();
   }
 });
 
 ipcMain.handle("fm:market-pause", async (_e, paused: unknown) => {
-  if (marketWin && !marketWin.isDestroyed())
-    await marketWin.webContents.executeJavaScript(`window.__fmMarketPaused = ${paused === true}`, true).catch(() => {});
+  marketPaused = paused === true;
+  if (marketReady && marketWin) await signalMarket(marketWin, `window.__fmMarketPaused = ${marketPaused}`);
 });
 
 ipcMain.handle("fm:market-cancel", async () => {
-  if (marketWin && !marketWin.isDestroyed())
-    await marketWin.webContents
-      .executeJavaScript("window.__fmMarketPaused = false; window.__fmMarketCancel = true", true)
-      .catch(() => {});
+  if (!marketWin || marketWin.isDestroyed()) return;
+  marketCancelled = true;
+  if (marketReady) await signalMarket(marketWin, "window.__fmMarketPaused = false; window.__fmMarketCancel = true");
+  else marketWin.destroy(); // a MYP ainda está abrindo: não há busca para parar
 });
 
 // ---------- servidor local + protocolo ----------

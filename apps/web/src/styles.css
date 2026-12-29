@@ -1386,6 +1386,7 @@ button.danger:hover {
 }
 .fb-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 .fb-sep {
@@ -2793,6 +2794,80 @@ p.settings-err {
   flex: none;
   width: auto;
 }
+.mp-card {
+  width: 52px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.mp-now {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mp-now small {
+  color: var(--muted);
+}
+.mp-live {
+  font-size: 13px;
+}
+.mp-live::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.mp-live.on::before {
+  background: var(--green);
+  animation: mp-pulse 1.2s ease-in-out infinite;
+}
+.mp-live.wait::before {
+  background: var(--gold);
+}
+@keyframes mp-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-live.on::before {
+    animation: none;
+  }
+}
+.mp-recent {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+.mp-recent li {
+  flex: none;
+  width: 62px;
+  text-align: center;
+}
+.mp-recent img {
+  width: 40px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 3px;
+  display: block;
+  margin: 0 auto 3px;
+}
+.mp-recent small {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.mp-recent small.err {
+  color: var(--red);
+}
 .mp-time {
   color: var(--muted);
   font-size: 13px;
@@ -3059,4 +3134,68 @@ p.settings-err {
   .modal-art {
     order: 1;
   }
+}
+
+/* ---------- teto do carrinho ---------- */
+.budget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.budget-left {
+  color: var(--muted);
+}
+.budget-over {
+  color: var(--red);
+}
+
+/* ---------- menor preço na MYP, por estado ---------- */
+.low-prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  max-width: 250px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.low-prices a {
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.low-prices a:hover {
+  text-decoration: underline;
+}
+.low-prices a.cheaper {
+  color: var(--green);
+}
+.low-prices .hint {
+  margin: 0;
+}
+
+/* ---------- idiomas ---------- */
+.flag {
+  display: inline-block;
+  vertical-align: -2px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.lang {
+  margin-left: 4px;
+}
+.lang-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lang-chip:not(.on) .flag {
+  opacity: 0.45;
+}
+.low-prices .lang {
+  margin-left: 1px;
+}
+.low-prices .flag {
+  width: 15px;
+  height: 10.5px;
+  vertical-align: -1px;
 }

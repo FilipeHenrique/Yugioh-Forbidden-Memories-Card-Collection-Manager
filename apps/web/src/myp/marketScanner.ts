@@ -10,12 +10,18 @@
  * verificação anti-robô do Cloudflare, então só lemos essas ~20 mais baratas de cada
  * impressão (para o ranking, são as que importam).
  *
+ * Idioma: a mesma edição mistura idiomas. O filtro da busca da MYP (`idiomasSelecionados`)
+ * tira as edições sem o idioma e põe `?idi=1,2` no link das outras, que lista as ofertas
+ * desses idiomas primeiro. Assim as ~20 vagas não vão para idiomas que não interessam; as
+ * que ainda sobram de outros idiomas são descartadas aqui.
+ *
  * Roda dentro de uma página da mypcards.com (mesma origem): no desktop, numa janela
  * escondida do Electron; na web, colado no console. Por isso `mypMarketScan` é
  * serializada com Function.toString() e precisa ser AUTOCONTIDA.
  */
 import type { ScanQuery } from "./types";
 import { createArtMatcher, type ArtPrints } from "./artKey";
+import { acceptedLanguages } from "./prefs";
 
 type ArtMatcher = ReturnType<typeof createArtMatcher>;
 
@@ -83,15 +89,27 @@ export type MarketProgress = {
   failed: number;
   /** Texto de espera (ex.: "A MYP pediu para ir mais devagar…"), ou "". */
   waiting: string;
+  /** Carta do FM sendo buscada (para a imagem). */
+  fmId: number | null;
+  /** O que está fazendo agora (ex.: "lendo as ofertas da edição 2 de 6"). */
+  step: string;
+  /** Segundos desde a última página que a MYP respondeu. */
+  quietSec: number;
+  /** Últimas cartas terminadas, da mais recente para a mais antiga. */
+  recent: MarketRecent[];
 };
+
+export type MarketRecent = { fmId: number; q: string; ok: boolean; offers: number; lowest: number | null };
 
 type MarketInput = {
   queries: ScanQuery[];
   art: ArtPrints;
   delayMs: number;
   maxPages: number;
-  /** Máximo de edições abertas por carta (as com mais unidades à venda primeiro). */
+  /** Máximo de edições abertas por carta (as 2 mais baratas e as com mais unidades à venda). */
   maxPrints: number;
+  /** Idiomas aceitos: nomes e números na MYP (vazio = qualquer um). */
+  languages: { names: string[]; ids: number[] };
   /** true = mostra o painel na página (console); false = só devolve o resultado (desktop). */
   ui: boolean;
 };
@@ -103,6 +121,8 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
     __fmMarketPaused?: boolean;
     __fmMarketResult?: MarketScanResult;
     __fmMarketSnapshot?: () => MarketSnapshot;
+    /** Chamado depois de mudar os flags de pausa/parada, para valer na hora. */
+    __fmMarketSignal?: () => void;
   };
   const w = window as unknown as W;
   if (!location.hostname.endsWith("mypcards.com")) {
@@ -120,7 +140,18 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
   const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
   const esc = (s: string) =>
     s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  // esperas em andamento: "Parar" acorda todas na hora
+  const wakers = new Set<() => void>();
+  const sleep = (ms: number) =>
+    new Promise<void>((r) => {
+      const wake = () => {
+        clearTimeout(t);
+        wakers.delete(wake);
+        r();
+      };
+      const t = setTimeout(wake, ms);
+      wakers.add(wake);
+    });
   const parsePrice = (s: string) => {
     const m = s.replace(/\./g, "").match(/(\d+),(\d{2})/);
     return m ? Number(`${m[1]}.${m[2]}`) : null;
@@ -162,7 +193,12 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
   const progress: MarketProgress = {
     i: 0, n: input.queries.length, q: "", done: 0, etaSec: null, elapsedSec: 0, paused: false, phase: "scan",
     prints: 0, offers: 0, stores: 0, throttles: 0, failed: 0, waiting: "",
+    fmId: null, step: "", quietSec: 0, recent: [],
   };
+  /** Página sendo baixada agora (para "Parar" abortar). */
+  let request: AbortController | null = null;
+  const PAGE_TIMEOUT = 45_000;
+  let lastPageAt = Date.now();
   const startedAt = Date.now();
   let pausedMs = 0;
   w.__fmMarketSnapshot = () => ({ prints: [...prints.values()], failed: [...failed], done: [...done] });
@@ -182,6 +218,7 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
     Object.assign(progress, {
       prints: prints.size, offers: offerCount, stores: stores.size, throttles, failed: failed.length,
       done: finished, elapsedSec: Math.round(elapsed), paused: !!w.__fmMarketPaused,
+      quietSec: Math.round((Date.now() - lastPageAt) / 1000),
       etaSec: progress.phase === "scan" ? Math.round(perCard * Math.max(0, progress.n - finished)) : null,
     });
     w.__fmMarket = { ...progress };
@@ -196,6 +233,14 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
           ? `<div style="margin-top:8px;padding:8px;border-radius:6px;background:#3a2a10;color:#f0c674">${esc(progress.waiting)}</div>`
           : ""),
     );
+  };
+
+  w.__fmMarketSignal = () => {
+    if (cancelled()) {
+      request?.abort();
+      for (const wake of [...wakers]) wake();
+    }
+    report();
   };
 
   const waitWithCountdown = async (ms: number, why: string) => {
@@ -235,10 +280,14 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
       await waitIfPaused();
       if (cancelled()) break;
       let status = 0;
+      // sem limite, uma página que nunca responde prenderia a busca (e o "Parar") para sempre
+      const ctrl = (request = new AbortController());
+      const timer = setTimeout(() => ctrl.abort(), PAGE_TIMEOUT);
       try {
-        const res = await fetch(url, { credentials: "include" });
+        const res = await fetch(url, { credentials: "include", signal: ctrl.signal });
         status = res.status;
         const html = await res.text();
+        lastPageAt = Date.now();
         // só o título indica a verificação: páginas normais às vezes trazem o script
         // /cdn-cgi/challenge-platform do Cloudflare, e isso não é bloqueio
         const challenge = /<title>\s*(just a moment|um momento|attention required)/i.test(html);
@@ -249,7 +298,12 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
         if (res.ok && !challenge) return new DOMParser().parseFromString(html, "text/html"); // página sem a lista (ex.: nada à venda)
         if (challenge) status = 429;
       } catch (e) {
+        if (cancelled()) break;
+        status = 0;
         console.warn("[FM] erro de rede em", url, e);
+      } finally {
+        clearTimeout(timer);
+        request = null;
       }
       if (status === 429 || status === 503 || status === 403) {
         throttles++;
@@ -265,7 +319,7 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
     return null;
   };
 
-  type Hit = Omit<MarketPrint, "offers" | "totalOffers" | "fmIds"> & { quantity: number };
+  type Hit = Omit<MarketPrint, "offers" | "totalOffers" | "fmIds"> & { quantity: number; lowest: number | null };
 
   const parseSearch = (doc: Document): Hit[] =>
     [...doc.querySelectorAll("#produtos-lista-principal > li.stream-item")].flatMap((li) => {
@@ -286,11 +340,13 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
           url: link ? new URL(link.getAttribute("href")!, location.origin).href : "",
           image: li.querySelector<HTMLImageElement>("img.card-thumb")?.getAttribute("src") ?? "",
           quantity: Number(text(li.querySelector(".quantidade-num"))) || 0,
+          lowest: parsePrice(text(li.querySelector(".card-preco"))),
         },
       ];
     });
 
   const parseOffers = (doc: Document): { offers: MarketOffer[]; total: number | null } => {
+    const { names } = input.languages;
     const offers: MarketOffer[] = [];
     for (const box of ["#pjax-estoque-certificados", "#pjax-estoque-outros"])
       for (const tr of doc.querySelectorAll(`${box} tbody tr[data-key]`)) {
@@ -309,7 +365,7 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
       }
     const tab = [...doc.querySelectorAll("button, a, [role=tab]")].find((e) => /^\s*Ofertas\s*\(\d+\)/.test(e.textContent ?? ""));
     const m = tab?.textContent?.match(/\((\d+)\)/);
-    return { offers: offers.filter((o) => o.stockId && o.store), total: m ? Number(m[1]) : null };
+    return { offers: offers.filter((o) => o.stockId && o.store && (!names.length || !o.language || names.includes(o.language))), total: m ? Number(m[1]) : null };
   };
 
   /** A edição pode servir para alguma das cartas? (descarta só arte alternativa confirmada) */
@@ -323,9 +379,12 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
       // 1) busca geral: edições com esse nome que têm algo à venda
       const hits = new Map<string, Hit>();
       let ok = true;
+      progress.step = "procurando as edições à venda";
+      report();
       for (let page = 1; page <= maxPages && !cancelled(); page++) {
         const url =
           `/yugioh?ProdutoSearch%5Bquery%5D=${encodeURIComponent(q)}&ProdutoSearch%5BexibirSomenteVenda%5D=1` +
+          input.languages.ids.map((id) => `&ProdutoSearch%5BidiomasSelecionados%5D%5B%5D=${id}`).join("") +
           (page > 1 ? `&page=${page}` : "");
         const doc = await fetchDoc(url, "produtos-lista-principal");
         if (!doc) {
@@ -338,9 +397,17 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
         await sleep(delay);
         if (items < 20) break; // última página
       }
-      // 2) página de cada edição: ofertas de todas as lojas (as com mais unidades primeiro)
+      // 2) página de cada edição: ofertas de todas as lojas. As 2 mais baratas vão primeiro, para
+      // o menor preço da carta nunca ficar de fora; depois, as com mais unidades.
+      const byQty = [...hits.values()].sort((a, b) => b.quantity - a.quantity);
+      const cheapest = byQty
+        .filter((h) => h.lowest != null && artMayMatch(fmIds, h.printId))
+        .sort((a, b) => a.lowest! - b.lowest!)
+        .slice(0, 2);
+      const usable = byQty.filter((h) => !prints.has(h.printId) && artMayMatch(fmIds, h.printId)).length;
+      const toOpen = Math.min(input.maxPrints, usable);
       let opened = 0;
-      for (const h of [...hits.values()].sort((a, b) => b.quantity - a.quantity)) {
+      for (const h of new Set([...cheapest, ...byQty])) {
         if (cancelled()) break;
         const prev = prints.get(h.printId);
         if (prev) {
@@ -349,6 +416,8 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
         }
         if (!artMayMatch(fmIds, h.printId)) continue;
         if (opened++ >= input.maxPrints) break;
+        progress.step = `lendo as ofertas da edição ${opened} de ${toOpen}${h.setCode ? ` (${h.setCode})` : ""}`;
+        report();
         const doc = await fetchDoc(h.url, "estoque-lista-precoestoque");
         await sleep(delay);
         if (!doc) {
@@ -357,7 +426,7 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
         }
         const { offers, total } = parseOffers(doc);
         if (!offers.length) continue;
-        const { quantity: _q, ...rest } = h;
+        const { quantity: _q, lowest: _l, ...rest } = h;
         prints.set(h.printId, { ...rest, fmIds: [...fmIds], offers, totalOffers: total });
         offerCount += offers.length;
         offers.forEach((o) => stores.add(o.store));
@@ -367,15 +436,28 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
     }
   };
 
+  /** Põe a carta terminada no topo das recentes. */
+  const remember = ({ q, fmIds }: ScanQuery, ok: boolean) => {
+    const offers = [...prints.values()].filter((p) => p.fmIds.includes(fmIds[0])).flatMap((p) => p.offers);
+    const prices = offers.flatMap((o) => (o.price == null ? [] : [o.price]));
+    progress.recent = [
+      { fmId: fmIds[0], q, ok, offers: offers.length, lowest: prices.length ? Math.min(...prices) : null },
+      ...progress.recent.filter((r) => r.q !== q),
+    ].slice(0, 8);
+  };
+
   const run = async (): Promise<MarketScanResult> => {
     const { queries } = input;
+    const tick = setInterval(report, 1000); // o painel anda mesmo com uma página lenta
     let streak = 0; // cartas seguidas com erro
     for (let i = 0; i < queries.length && !cancelled(); i++) {
       progress.i = i;
       progress.q = queries[i].q;
+      progress.fmId = queries[i].fmIds[0] ?? null;
       report();
       const ok = await scanCard(queries[i]);
       if (cancelled()) break;
+      remember(queries[i], ok);
       if (ok) {
         done.push(queries[i].q);
         streak = 0;
@@ -397,13 +479,16 @@ function mypMarketScan(input: MarketInput, matcher: ArtMatcher): Promise<MarketS
         if (cancelled()) break;
         const query = queries.find((x) => x.q === q)!;
         progress.q = q;
+        progress.fmId = query.fmIds[0] ?? null;
         report();
         if (await scanCard(query)) {
+          remember(query, true);
           failed.splice(failed.indexOf(q), 1);
           done.push(q);
         }
       }
     }
+    clearInterval(tick);
     progress.i = progress.n;
     const result: MarketScanResult = {
       type: "fm-myp-market",
@@ -451,7 +536,7 @@ export const marketMinutes = (cards: number) => Math.ceil((cards * (1.5 + MAX_PR
 export function buildMarketScript(
   queries: ScanQuery[],
   art: ArtPrints,
-  opts: { ui: boolean; delayMs?: number; maxPages?: number; maxPrints?: number },
+  opts: { ui: boolean; languages: string[]; delayMs?: number; maxPages?: number; maxPrints?: number },
 ): string {
   const wanted = new Set(queries.flatMap((q) => q.fmIds));
   const input: MarketInput = {
@@ -460,6 +545,7 @@ export function buildMarketScript(
     delayMs: opts.delayMs ?? 1000,
     maxPages: opts.maxPages ?? 3,
     maxPrints: opts.maxPrints ?? MAX_PRINTS,
+    languages: acceptedLanguages(opts.languages),
     ui: opts.ui,
   };
   return `(${mypMarketScan.toString()})(${JSON.stringify(input)}, (${createArtMatcher.toString()})());`;

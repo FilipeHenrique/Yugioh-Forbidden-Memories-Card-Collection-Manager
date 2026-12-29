@@ -9,13 +9,44 @@ export const CONDITIONS = [
   { code: "DM", label: "DM", title: "Danificada" },
 ] as const;
 
+/** Idiomas das cartas. `mypId` é o número do filtro de idioma da busca da MYP. */
+export const LANGUAGES = [
+  { code: "pt", label: "PT", title: "Português", mypId: 1 },
+  { code: "en", label: "EN", title: "Inglês", mypId: 2 },
+  { code: "es", label: "ES", title: "Espanhol", mypId: 3 },
+  { code: "fr", label: "FR", title: "Francês", mypId: 4 },
+  { code: "de", label: "DE", title: "Alemão", mypId: 5 },
+  { code: "it", label: "IT", title: "Italiano", mypId: 6 },
+  { code: "jp", label: "JP", title: "Japonês", mypId: 7 },
+  { code: "kr", label: "KR", title: "Coreano", mypId: 8 },
+] as const;
+
+export const languageByName = (name: string) => LANGUAGES.find((l) => l.title === name);
+
+/** Nomes e números da MYP para os idiomas aceitos ("Português-Inglês" vale para os dois). Vazio = qualquer um. */
+export function acceptedLanguages(codes: string[]): { names: string[]; ids: number[] } {
+  const on = LANGUAGES.filter((l) => codes.includes(l.code));
+  const both = codes.includes("pt") || codes.includes("en");
+  return {
+    names: [...on.map((l) => l.title as string), ...(both ? ["Português-Inglês"] : [])],
+    ids: [...on.map((l) => l.mypId as number), ...(both ? [11] : [])],
+  };
+}
+
+export const matchesLanguage = (language: string, codes: string[]) =>
+  !codes.length || !language || acceptedLanguages(codes).names.includes(language);
+
 export type MypPrefs = {
+  /** Idiomas aceitos (pt, en...). Vazio = qualquer um. */
+  languages: string[];
   /** Códigos de estado aceitos (NM, SP, ...). Vazio = qualquer um. */
   conditions: string[];
   /** Critério para escolher o melhor anúncio de cada carta. */
   prefer: "price" | "rarity";
   /** Preço máximo por carta, em R$. null = sem limite. */
   maxPrice: number | null;
+  /** Teto do total do carrinho de uma loja, em R$ (sem frete). null = sem teto. */
+  cartBudget: number | null;
   /** Esconde anúncios cuja arte não deu para confirmar (cartas com várias artes). */
   hideUnverifiedArt: boolean;
   /** Sets das boxes que você abriu (LOB, MRD...): as cartas que saem nelas ganham um selo na loja. */
@@ -23,9 +54,11 @@ export type MypPrefs = {
 };
 
 export const defaultPrefs = (): MypPrefs => ({
+  languages: ["pt", "en"],
   conditions: ["M", "NM", "SP"],
   prefer: "price",
   maxPrice: null,
+  cartBudget: null,
   hideUnverifiedArt: false,
   openedSets: [],
 });
@@ -66,6 +99,7 @@ export const conditionCode = (condition: string) => condition.split(/\s|-/)[0].t
 
 export function matchesPrefs(l: MypListing, p: MypPrefs): boolean {
   if (p.conditions.length && !p.conditions.includes(conditionCode(l.condition))) return false;
+  if (!matchesLanguage(l.language, p.languages)) return false;
   if (p.maxPrice != null && (l.price == null || l.price > p.maxPrice)) return false;
   return true;
 }
