@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_PRESETS, binderLabel, binderShort, binderSlot, binderSpreads, sameLayout, type BinderLayout, cards, imageUrl, isMonster, kindOf, tcgRenamed, artDiffers, censoredOf,
+  ATTRIBUTES, GUARDIAN_STARS, KINDS, MONSTER_TYPES, byPt, matchesName, pt, BINDER_PRESETS, binderLabel, binderShort, binderSlot, binderSpreads, sameLayout, type BinderLayout, cards, imageUrl, isMonster, kindOf, tcgRenamed, artDiffers, censoredOf, FIRST_SETS, inFirstSet,
   type Card,
 } from "../data";
 import type { AppActions } from "../useAppState";
@@ -21,9 +21,11 @@ type Filters = {
   type: string[];
   attribute: string[];
   star: string[];
+  /** Coleção do TCG em que a carta saiu pela primeira vez. */
+  set: string[];
   tcg: "" | "yes" | "renamed" | "ocg" | "no";
-  /** Arte alterada no TCG: todas, ou só as que diferem da arte do FM. */
-  art: "" | "censored" | "differs";
+  /** Na tela Censuradas: todas, ou só as que diferem da arte do FM. */
+  art: "" | "differs";
   minLevel: string;
   maxLevel: string;
   minAtk: string;
@@ -32,14 +34,16 @@ type Filters = {
 };
 
 const DEFAULT_FILTERS: Filters = {
-  q: "", status: "all", kind: [], type: [], attribute: [], star: [], tcg: "", art: "",
+  q: "", status: "all", kind: [], type: [], attribute: [], star: [], set: [], tcg: "", art: "",
   minLevel: "", maxLevel: "", minAtk: "", sort: "id", desc: false,
 };
 
 const FILTERS_KEY = "fm-collection:filters";
 const VIEW_KEY = "fm-collection:view";
 const FILTERS_OPEN_KEY = "fm-collection:filters-open";
-type View = "grid" | "binder";
+/** Coleções à vista no filtro; as outras têm poucas cartas e ficam em "ver todas". */
+const TOP_SETS = 10;
+type View = "grid" | "binder" | "art";
 
 
 
@@ -55,6 +59,8 @@ function loadFilters(): Filters {
       type: list(saved.type),
       attribute: list(saved.attribute),
       star: list(saved.star),
+      set: list(saved.set).filter((id) => FIRST_SETS.some((s) => s.id === id)),
+      art: saved.art === "differs" ? "differs" : "",
       q: "",
     };
   } catch {
@@ -65,10 +71,12 @@ function loadFilters(): Filters {
 export function CollectionView({ app }: { app: AppActions }) {
   const { collection, wishlist } = app.state;
   const [f, setF] = useState<Filters>(loadFilters);
-  const [selected, setSelected] = useState<Card | null>(null);
+  /** Carta aberta e a ordem em que as setas passam. A lista é a de quando abriu: marcar uma carta não a tira do lugar. */
+  const [selected, setSelected] = useState<{ list: Card[]; start: number; index: number } | null>(null);
   const confirm = useConfirm();
   // menu de formato no botão "Pasta"
   const [formatOpen, setFormatOpen] = useState(false);
+  const [allSets, setAllSets] = useState(false);
   const formatRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!formatOpen) return;
@@ -102,7 +110,8 @@ export function CollectionView({ app }: { app: AppActions }) {
 
   const [view, setViewState] = useState<View>(() => {
     try {
-      return localStorage.getItem(VIEW_KEY) === "binder" ? "binder" : "grid";
+      const v = localStorage.getItem(VIEW_KEY);
+      return v === "binder" || v === "art" ? v : "grid";
     } catch {
       return "grid";
     }
@@ -200,14 +209,16 @@ export function CollectionView({ app }: { app: AppActions }) {
       attribute: (c: Card, v: string[] = f.attribute) => !v.length || (isMonster(c) && v.includes(c.attribute ?? "")),
       star: (c: Card, v: string[] = f.star) =>
         !v.length || (isMonster(c) && (v.includes(c.gs1 ?? "") || v.includes(c.gs2 ?? ""))),
+      set: (c: Card, v: string[] = f.set) => !v.length || v.some((s) => inFirstSet(c.id, s)),
       tcg: (c: Card, v = f.tcg) => !v || (v === "yes" ? !!c.tcgName : v === "renamed" ? tcgRenamed(c) : v === "ocg" ? !!c.ocgName : !c.tcgName && !c.ocgName),
-      art: (c: Card, v = f.art) => !v || (v === "differs" ? artDiffers(c.id) : !!censoredOf(c.id)),
+      // só na tela Censuradas
+      art: (c: Card) => view !== "art" || (f.art === "differs" ? artDiffers(c.id) : !!censoredOf(c.id)),
       level: (c: Card) =>
         (!f.minLevel && !f.maxLevel) ||
         (isMonster(c) && (c.level ?? 0) >= Number(f.minLevel || 0) && (c.level ?? 0) <= Number(f.maxLevel || 99)),
       atk: (c: Card) => !f.minAtk || (isMonster(c) && (c.atk ?? 0) >= Number(f.minAtk)),
     };
-  }, [f.kind, f.type, f.attribute, f.star, f.tcg, f.art, f.minLevel, f.maxLevel, f.minAtk, searchQ]);
+  }, [f.kind, f.type, f.attribute, f.star, f.set, f.tcg, f.art, f.minLevel, f.maxLevel, f.minAtk, searchQ, view]);
   type TestKey = keyof typeof tests;
   const passes = (c: Card, skip?: TestKey) =>
     (Object.keys(tests) as TestKey[]).every((k) => k === skip || (tests[k] as (c: Card) => boolean)(c));
@@ -220,9 +231,9 @@ export function CollectionView({ app }: { app: AppActions }) {
 
   /** Quantas cartas cada opção de cada select deixaria, com os outros filtros (e o status) aplicados. */
   const facets = useMemo(() => {
-    const count = (key: "kind" | "type" | "attribute" | "star" | "tcg" | "art", values: string[]) => {
+    const count = (key: "kind" | "type" | "attribute" | "star" | "set" | "tcg", values: string[]) => {
       const pool = cards.filter((c) => statusOk(c) && passes(c, key));
-      const multi = key === "kind" || key === "type" || key === "attribute" || key === "star";
+      const multi = key === "kind" || key === "type" || key === "attribute" || key === "star" || key === "set";
       const test = tests[key] as (c: Card, v: string | string[]) => boolean;
       return Object.fromEntries(values.map((v) => [v, pool.filter((c) => test(c, multi ? [v] : v)).length]));
     };
@@ -231,13 +242,17 @@ export function CollectionView({ app }: { app: AppActions }) {
       type: count("type", MONSTER_TYPES),
       attribute: count("attribute", ATTRIBUTES),
       star: count("star", GUARDIAN_STARS),
+      set: count("set", FIRST_SETS.map((s) => s.id)),
       tcg: count("tcg", ["yes", "renamed", "ocg", "no"]),
-      art: count("art", ["censored", "differs"]),
+      art: (() => {
+        const pool = cards.filter((c) => censoredOf(c.id) && statusOk(c) && passes(c, "art"));
+        return { all: pool.length, differs: pool.filter((c) => artDiffers(c.id)).length };
+      })(),
     };
   }, [tests, f.status, collection, wishSet]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Os filtros de monstro não fazem sentido com categoria de magia/armadilha. */
   const nonMonsterKind = f.kind.length > 0 && !f.kind.includes("Monstro");
-  const clearMore = () => setF((p) => ({ ...DEFAULT_FILTERS, q: p.q, status: p.status, sort: p.sort, desc: p.desc }));
+  const clearMore = () => setF((p) => ({ ...DEFAULT_FILTERS, q: p.q, status: p.status, art: p.art, sort: p.sort, desc: p.desc }));
   /** Categoria de magia/armadilha limpa os filtros que só valem para monstros. */
   const toggleKind = (k: string) =>
     setF((p) => {
@@ -247,7 +262,7 @@ export function CollectionView({ app }: { app: AppActions }) {
         : { ...p, kind };
     });
   /** Liga/desliga um valor num filtro de vários valores. */
-  const toggleIn = (k: "type" | "attribute" | "star", v: string) =>
+  const toggleIn = (k: "type" | "attribute" | "star" | "set", v: string) =>
     setF((p) => ({ ...p, [k]: p[k].includes(v) ? p[k].filter((x) => x !== v) : [...p[k], v] }));
   /** Nível mín e máx não podem se cruzar: o outro acompanha. */
   const setLevel = (k: "minLevel" | "maxLevel", v: string) =>
@@ -308,6 +323,20 @@ export function CollectionView({ app }: { app: AppActions }) {
       ?.scrollIntoView({ behavior: view === "binder" ? "instant" : "smooth", block: "center", inline: "center" });
     setFlashId(c.id);
   };
+  const openCard = (c: Card) => {
+    const list = view === "binder" ? [...filtered].sort((a, b) => a.id - b.id) : filtered;
+    const index = list.indexOf(c);
+    setSelected({ list, start: index, index });
+  };
+  /** Fechou noutra carta: a tela vai até ela, para continuar dali. */
+  const closeCard = () => {
+    if (selected && selected.index !== selected.start) {
+      const { id } = selected.list[selected.index];
+      document.getElementById(`tile-${id}`)?.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
+      setFlashId(id);
+    }
+    setSelected(null);
+  };
   // rola até o primeiro resultado depois que a digitação para
   useEffect(() => {
     goTo(jumpQ, 0);
@@ -330,10 +359,10 @@ export function CollectionView({ app }: { app: AppActions }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // filtros do painel (busca, status e ordenação ficam à vista na barra)
+  // filtros do painel (busca, status, ordenação e o das censuradas ficam à vista fora dele)
   const moreActive = (Object.keys(DEFAULT_FILTERS) as (keyof Filters)[]).filter(
     (k) => {
-      if (["q", "status", "sort", "desc"].includes(k)) return false;
+      if (["q", "status", "art", "sort", "desc"].includes(k)) return false;
       const v = f[k];
       return Array.isArray(v) ? v.length > 0 : v !== DEFAULT_FILTERS[k];
     },
@@ -446,6 +475,9 @@ export function CollectionView({ app }: { app: AppActions }) {
                   </div>
                 )}
               </span>
+              <button className={view === "art" ? "active" : ""} onClick={() => setView("art")} title="Cartas que o TCG censurou: a arte original e a alterada">
+                ◐ Censuradas
+              </button>
             </div>
             <div className="seg tb-status">
               {(
@@ -470,10 +502,24 @@ export function CollectionView({ app }: { app: AppActions }) {
             wishSet={wishSet}
             flashId={flashId}
             onToggle={clickTile}
-            onInfo={setSelected}
+            onInfo={openCard}
+            paused={selected != null}
             layout={app.state.binder}
           />
-        ) : f.art ? (
+        ) : view === "art" ? (
+          <>
+          <div className="art-tools">
+            <div className="seg small" role="group" aria-label="Quais censuradas mostrar">
+              <button className={f.art ? "" : "active"} onClick={() => set("art", "")}>
+                Todas <span className="seg-count">{facets.art.all}</span>
+              </button>
+              <button className={f.art ? "active" : ""} onClick={() => set("art", "differs")} title="O FM usa a original e o TCG tem versão alterada: cuidado ao comprar">
+                Diferente da do FM <span className="seg-count">{facets.art.differs}</span>
+              </button>
+            </div>
+            <span className="hint">Arraste a barra de cada carta para comparar a arte original com a alterada no TCG.</span>
+          </div>
+          {!filtered.length && <div className="waiting">Nenhuma carta censurada com esses filtros.</div>}
           <div className="art-grid">
             {filtered.map((c) => {
               const owned = !!collection[c.id];
@@ -482,30 +528,28 @@ export function CollectionView({ app }: { app: AppActions }) {
                   <ArtCompare id={c.id} name={c.name} />
                   <header>
                     <span className="num">#{String(c.id).padStart(3, "0")}</span>
-                    <button className="tile-name" onClick={() => setSelected(c)} title="Ver detalhes">
+                    <button className="tile-name" onClick={() => openCard(c)} title="Ver detalhes">
                       {c.name}
                     </button>
                   </header>
                   <ArtFacts c={censoredOf(c.id)!} />
-                  <button className={`art-own ${owned ? "on" : ""}`} aria-pressed={owned} onClick={() => clickTile(c)}>
-                    {owned ? "✓ Tenho" : "Adicionar"}
-                  </button>
                 </article>
               );
             })}
           </div>
+          </>
         ) : (
         <div className="grid">
           {filtered.map((c) => {
             const qty = collection[c.id] ?? 0;
             return (
               <div key={c.id} id={`tile-${c.id}`} className={`tile ${qty ? "owned" : ""} ${flashId === c.id ? "flash" : ""}`}>
-                <ExpandButton onClick={() => setSelected(c)} name={c.name} />
+                <ExpandButton onClick={() => openCard(c)} name={c.name} />
                 <button className="tile-img" onClick={() => clickTile(c)} title={c.tcgName ?? c.name}>
                   <img src={imageUrl(c.id)} alt={c.name} loading="lazy" />
                   {qty > 1 && <span className="qty">×{qty}</span>}
                   {censoredOf(c.id) && (
-                    <span className="art-badge" title="Arte censurada no TCG">
+                    <span className="art-badge" title="Arte censurada no TCG: compare em Censuradas">
                       ◐
                     </span>
                   )}
@@ -513,7 +557,7 @@ export function CollectionView({ app }: { app: AppActions }) {
                 </button>
                 <div className="tile-foot">
                   <span className="num">#{String(c.id).padStart(3, "0")}</span>
-                  <button className="tile-name" onClick={() => setSelected(c)} title="Ver detalhes">
+                  <button className="tile-name" onClick={() => openCard(c)} title="Ver detalhes">
                     {c.name}
                   </button>
                   <button
@@ -559,7 +603,7 @@ export function CollectionView({ app }: { app: AppActions }) {
             </button>
           </header>
           <div className="fd-body">
-            {view === "grid" && (
+            {view !== "binder" && (
               <section>
                 <h3>Ordenar</h3>
                 <div className="fd-sort">
@@ -640,21 +684,27 @@ export function CollectionView({ app }: { app: AppActions }) {
               </div>
             </section>
             <section>
-              <h3>Arte censurada no TCG</h3>
+              <h3 title="A coleção em que a carta saiu pela primeira vez em inglês">Coleção (primeira impressão)</h3>
               <div className="fd-chips">
-                <FacetChip label="Todas" count={facets.art.censored} on={f.art === "censored"} onClick={() => set("art", f.art === "censored" ? "" : "censored")} />
-                <FacetChip label="Diferente da do FM" count={facets.art.differs} on={f.art === "differs"} onClick={() => set("art", f.art === "differs" ? "" : "differs")} />
+                {FIRST_SETS.filter((s, i) => allSets || i < TOP_SETS || f.set.includes(s.id)).map((s) => (
+                  <FacetChip key={s.id} label={s.name} icon={s.imageUrl ?? undefined} count={facets.set[s.id]} on={f.set.includes(s.id)} onClick={() => toggleIn("set", s.id)} />
+                ))}
               </div>
+              <button className="link-btn fd-more" onClick={() => setAllSets((o) => !o)} aria-expanded={allSets}>
+                {allSets ? "ver só as maiores" : `ver todas as ${FIRST_SETS.length}`}
+              </button>
             </section>
             {nonMonsterKind && <p className="hint">Tipo, atributo, guardian star, nível e ATK só valem para monstros.</p>}
-            <section className="fd-bulk">
-              <button className="link-btn" onClick={() => markAll(true)}>
-                Adicionar filtradas
-              </button>
-              <button className="link-btn" onClick={() => markAll(false)}>
-                Remover filtradas
-              </button>
-            </section>
+            {view !== "art" && (
+              <section className="fd-bulk">
+                <button className="link-btn" onClick={() => markAll(true)}>
+                  Adicionar filtradas
+                </button>
+                <button className="link-btn" onClick={() => markAll(false)}>
+                  Remover filtradas
+                </button>
+              </section>
+            )}
           </div>
           <footer>
             <button className="ghost" onClick={clearMore} disabled={!moreActive}>
@@ -667,7 +717,9 @@ export function CollectionView({ app }: { app: AppActions }) {
         </aside>
       )}
 
-      {selected && <CardModal card={selected} app={app} onClose={() => setSelected(null)} />}
+      {selected && (
+        <CardModal list={selected.list} index={selected.index} onIndex={(index) => setSelected({ ...selected, index })} app={app} readOnly={view === "art"} onClose={closeCard} />
+      )}
     </div>
   );
 }
@@ -698,10 +750,12 @@ type BinderProps = {
   onToggle: (c: Card) => void;
   onInfo: (c: Card) => void;
   layout: BinderLayout;
+  /** Modal da carta aberto: as setas do teclado são dele. */
+  paused: boolean;
 };
 
 /** A pasta: sempre na ordem de número; o que não passa nos filtros fica apagado. */
-function BinderView({ filtered, collection, wishSet, flashId, onToggle, onInfo, layout }: BinderProps) {
+function BinderView({ filtered, collection, wishSet, flashId, onToggle, onInfo, layout, paused }: BinderProps) {
   const per = layout.rows * layout.cols;
   const visible = useMemo(() => new Set(filtered.map((c) => c.id)), [filtered]);
   const filtering = filtered.length < cards.length;
@@ -733,7 +787,7 @@ function BinderView({ filtered, collection, wishSet, flashId, onToggle, onInfo, 
   }, [count, layout, list]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) return;
+      if (paused || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) return;
       if (e.key === "ArrowRight") goSpread(idx + 1, true);
       else if (e.key === "ArrowLeft") goSpread(idx - 1, true);
       else return;
@@ -878,7 +932,7 @@ function PageJump({ current, total, onGo }: { current: number[]; total: number; 
 
 function BinderPage({
   page, slots, visible, filtering, collection, wishSet, flashId, onToggle, onInfo, layout,
-}: Omit<BinderProps, "filtered"> & { page: number; slots: (Card | null)[]; visible: Set<number>; filtering: boolean }) {
+}: Omit<BinderProps, "filtered" | "paused"> & { page: number; slots: (Card | null)[]; visible: Set<number>; filtering: boolean }) {
   const real = slots.filter(Boolean) as Card[];
   const owned = real.filter((c) => collection[c.id]).length;
   return (
