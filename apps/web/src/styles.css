@@ -1412,6 +1412,10 @@ button.danger:hover {
 .fb-field input {
   width: 70px;
 }
+.fb-check:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
 .fb-check {
   display: flex;
   align-items: center;
@@ -3137,10 +3141,17 @@ p.settings-err {
 }
 
 /* ---------- teto do carrinho ---------- */
-.budget {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.over-lowest {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.over-lowest.over {
+  color: var(--red);
+}
+.fb-field input:disabled {
+  opacity: 0.45;
 }
 .budget-left {
   color: var(--muted);
@@ -3198,4 +3209,69 @@ p.settings-err {
   width: 15px;
   height: 10.5px;
   vertical-align: -1px;
+}
+.filter-bar .cart-fill {
+  width: auto;
+}
+
+/* carrinho perfeito (várias lojas) */
+.perfect-form,
+.perfect-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.perfect-actions {
+  justify-content: flex-end;
+}
+.perfect-form button,
+.perfect-actions button {
+  width: auto;
+}
+.perfect .muted {
+  color: var(--muted);
+}
+.perfect-stores details {
+  border-top: 1px solid var(--border);
+}
+.perfect-stores summary {
+  display: flex;
+  gap: 12px;
+  padding: 10px 2px;
+  cursor: pointer;
+}
+.perfect-stores summary::before {
+  content: "▸";
+  color: var(--muted);
+}
+.perfect-stores details[open] summary::before {
+  content: "▾";
+}
+.perfect-stores .price {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.perfect-stores ul {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+}
+.perfect-stores li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 4px 18px;
+}
+.perfect-stores li img {
+  width: 22px;
+  flex: none;
+}
+.perfect-stores li a {
+  color: var(--text);
+}
+.perfect-stores details > .link-btn {
+  margin: 0 0 12px 18px;
 }

@@ -34,9 +34,14 @@ export function lowestByCondition(prints: MarketPrint[], hideUnverifiedArt: bool
   return new Map([...best].map(([id, m]) => [id, [...m].sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]))]));
 }
 
+/** Menor preço da carta na MYP entre os estados aceitos (null = sem oferta na busca). */
+export function lowestAccepted(low: [string, LowOffer][] | undefined, conditions: string[]): number | null {
+  const ok = (low ?? []).filter(([c]) => !conditions.length || conditions.includes(c)).map(([, o]) => o.price!);
+  return ok.length ? Math.min(...ok) : null;
+}
+
 /** Quanto dá para economizar trocando este anúncio pelo mais barato da MYP num estado aceito. */
 export function saving(price: number | null, low: [string, LowOffer][] | undefined, conditions: string[]): number {
-  if (price == null || !low) return 0;
-  const ok = low.filter(([c]) => !conditions.length || conditions.includes(c)).map(([, o]) => o.price!);
-  return ok.length ? Math.max(0, Math.round((price - Math.min(...ok)) * 100) / 100) : 0;
+  const min = lowestAccepted(low, conditions);
+  return price == null || min == null ? 0 : Math.max(0, Math.round((price - min) * 100) / 100);
 }
