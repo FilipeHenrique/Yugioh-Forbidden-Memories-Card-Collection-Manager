@@ -3,11 +3,7 @@ dist/
 *.log
 .cache/
 
-# web: dados baixados e estado local (em qualquer app)
-**/public/cards/
-**/public/icons/
-**/public/sets/
-**/public/art/
+# web: estado local (em qualquer app)
 apps/*/data/
 
 # desktop: build do processo principal e instaladores

@@ -45,7 +45,6 @@ As 151 que só saíram no Japão não ficam no repositório, mas dá para [gerar
 
 ```bash
 npm install
-npm run fetch-data   # imagens das cartas, boosters e artes (só na primeira vez)
 npm run server       # API (opcional; sem ela, salva só no navegador)
 npm run dev          # http://localhost:5173
 ```

@@ -126,7 +126,6 @@ O repositório é um monorepo com **npm workspaces**: um `npm install` na raiz i
 
 ```bash
 npm install
-npm run fetch-data     # baixa as imagens das cartas, dos boosters, das artes e os ícones (só na primeira vez)
 
 # versão web
 npm run server         # API que salva a coleção (opcional; sem ela, salva só no navegador)
@@ -144,7 +143,7 @@ npm run desktop:dist   # instalador e .exe portátil em apps/desktop/release/
 | `npm start` | Web em produção: API + front buildado (lê `apps/web/.env.production`) |
 | `npm run build` | Typecheck + build do front em `apps/web/dist/` |
 | `npm run typecheck` | Typecheck de todos os pacotes |
-| `npm run fetch-data` | Regenera a base de cartas e baixa as imagens (cartas, boosters, artes censuradas) e os ícones |
+| `npm run fetch-data` | Regenera a base de cartas e baixa de novo as imagens e os ícones. Não é preciso para rodar o app: já vêm no repositório |
 | `npm run desktop` | Builda a web e abre o app desktop |
 | `npm run desktop:dist` | Gera o instalador e o portátil do desktop |
 | `npm run screenshots` | Refaz todos os prints do README (web e desktop), sem tocar nos seus dados |
@@ -182,9 +181,9 @@ Os nomes oficiais vêm da API do [YGOPRODeck](https://ygoprodeck.com/api-guide/)
 - **TCG (inglês),** que é o que a MYP usa: 556 das 722 cartas. Outras 151 só saíram no Japão: têm nome em inglês no YGOPRODeck (`ocgName`), mas nenhuma impressão no TCG, e por isso ficam fora das buscas na MYP. As 15 restantes são, na maioria, rituais que só existem no FM. 27 cartas saíram no TCG com outro nome (Oscillo Hero #2 é Wattkid, Cursebreaker é De-Spell, Dark Magic Ritual é Black Magic Ritual). Todas as buscas na MYP usam o nome do TCG, o detalhe da carta avisa quando ele é outro, e o filtro **Existe no TCG → Com outro nome** lista essas cartas. As que têm password diferente no FM são ligadas à mão em `TCG_OVERRIDES`, no `fetch-fm-db.ts`. E o contrário também acontece: a Puppet Ritual do TCG é outra carta, um suporte de "Gimmick Puppet", então ela fica marcada como só do FM em `TCG_NOT_SAME`, senão a busca na MYP traria a carta errada.
 - **Português:** 628 cartas. As outras nunca tiveram impressão em português.
 
-A primeira impressão vem de [`apps/web/scripts/fetch-tcg-history.ts`](../apps/web/scripts/fetch-tcg-history.ts), que gera `first-prints.json`: a impressão mais antiga de cada carta nas datas do YGOPRODeck, sem contar amostras promocionais anteriores ao lançamento do TCG (08/03/2002). As imagens dos produtos e as artes censuradas vêm do Yugipedia, para `apps/web/public/sets/` e `apps/web/public/art/`, e também ficam fora do repositório.
+A primeira impressão vem de [`apps/web/scripts/fetch-tcg-history.ts`](../apps/web/scripts/fetch-tcg-history.ts), que gera `first-prints.json`: a impressão mais antiga de cada carta nas datas do YGOPRODeck, sem contar amostras promocionais anteriores ao lançamento do TCG (08/03/2002). As imagens dos produtos e as artes censuradas vêm do Yugipedia, para `apps/web/public/sets/` e `apps/web/public/art/`.
 
-As imagens das cartas e os ícones dos filtros não ficam no repositório. O `npm run fetch-data` baixa as cartas para `apps/web/public/cards/` e os ícones para `apps/web/public/icons/`: os de tipo vêm do FM DB e os de atributo, do YGOPRODeck. As guardian stars usam os símbolos astronômicos. Com `--lang na|fr|de|it|es` dá para usar as imagens de outras versões do jogo.
+As imagens das cartas, dos boosters, das artes e os ícones dos filtros ficam no repositório (~15 MB), para o app não depender de os sites de origem continuarem no ar. Para atualizar, o `npm run fetch-data` baixa as cartas para `apps/web/public/cards/` e os ícones para `apps/web/public/icons/`: os de tipo vêm do FM DB e os de atributo, do YGOPRODeck. As guardian stars usam os símbolos astronômicos. Com `--lang na|fr|de|it|es` dá para usar as imagens de outras versões do jogo.
 
 ## Artes
 
