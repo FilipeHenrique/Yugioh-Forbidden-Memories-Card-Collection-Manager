@@ -270,6 +270,6 @@ packages/
 tsconfig.base.json           opções do TypeScript comuns aos pacotes
 docs/DETALHES.md             este arquivo
 docs/screenshots/            prints do README e deste arquivo
-cartas-para-imprimir/        as cartas que só existem no FM (e a Dark Magic Ritual), para imprimir (fora do app); montar/ gera as cartas
+cartas-para-imprimir/        as cartas que só existem no FM (e a Dark Magic Ritual) e as 151 só do Japão, para imprimir (fora do app); montar/ gera as cartas
 .claude/skills/              skill "atualizar-readme" (rodar antes de commit/push)
 ```

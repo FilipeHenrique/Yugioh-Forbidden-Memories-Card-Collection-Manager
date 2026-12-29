@@ -28,15 +28,21 @@ A Invisible Wire vem em duas versões. A `684 Invisible Wire` usa a arte da vers
 
 ## Cartas que só saíram no Japão
 
-Outras 151 cartas do FM existem de verdade, mas nunca saíram em inglês. Elas também podem ser montadas, com o texto e os dados do jogo e a arte da carta japonesa. Em algumas (Ice Water, Water Girl, Cyber Commander, Arlownay, Fairy of the Fountain, Ill Witch, Water Element), o jogo em inglês usa uma arte censurada, e aqui vai a original.
+Outras 151 cartas do FM existem de verdade, mas nunca saíram em inglês. Elas estão prontas em [`so-no-japao/`](so-no-japao/), no mesmo tamanho das outras, com o texto e os dados do jogo e a arte da carta japonesa. Em algumas (Ice Water, Water Girl, Cyber Commander, Arlownay, Fairy of the Fountain, Ill Witch, Water Element), o jogo em inglês usa uma arte censurada, e aqui vai a original.
 
-Elas não ficam no repositório. Para gerar em `so-no-japao/` e em `folhas/so-no-japao.pdf` (17 folhas):
+O PDF para imprimir (`folhas/so-no-japao.pdf`, 17 folhas) não fica no repositório, por causa do tamanho. Para gerar:
+
+```bash
+cd cartas-para-imprimir/montar
+python montar_folha.py ../so-no-japao
+```
+
+Para montar as cartas de novo, antes da folha:
 
 ```bash
 cd cartas-para-imprimir/montar
 python baixar_artes_japao.py             # baixa as artes do YGOPRODeck
 python montar_carta.py --japao           # todas; ou só algumas: --japao 25 29
-python montar_folha.py ../so-no-japao
 ```
 
 ## Como imprimir

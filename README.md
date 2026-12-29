@@ -33,7 +33,7 @@ As buscas usam sempre o nome da carta no TCG.
 
 Algumas cartas só existem no FM. A pasta [`cartas-para-imprimir/`](cartas-para-imprimir/) tem **16** cartas (essas 15 e a Dark Magic Ritual, que no TCG se chama Black Magic Ritual) prontas para imprimir em tamanho real, com texto do jogo ou no estilo do TCG, também em [folhas A4 em PDF](cartas-para-imprimir/folhas/) com marcas de corte. A Invisible Wire também vem na versão em inglês, com a arte recriada por [Mr-Artista](https://www.deviantart.com/mr-artista/art/Invisible-Wire-1268906502): [texto do jogo](cartas-para-imprimir/texto-do-jogo/684%20Invisible%20Wire%20%28inglesa%29.jpg) e [texto do TCG](cartas-para-imprimir/texto-tcg/684%20Invisible%20Wire%20%28inglesa%29.jpg).
 
-As 151 que só saíram no Japão não ficam no repositório, mas dá para [gerar com os scripts](cartas-para-imprimir/README.md#cartas-que-só-saíram-no-japão).
+As **151** que só saíram no Japão também estão prontas, em [`so-no-japao/`](cartas-para-imprimir/so-no-japao/), com o texto do jogo em inglês. As folhas A4 delas são [geradas com os scripts](cartas-para-imprimir/README.md#cartas-que-só-saíram-no-japão).
 
 ![As 16 cartas para imprimir](cartas-para-imprimir/previa.webp)
 
