@@ -148,7 +148,7 @@ async function ptNames(): Promise<{ byPassword: Map<string, string>; byEnName: M
 /**
  * Ícones dos filtros: tipo vem do FM DB; atributo, do YGOPRODeck (o FM DB não tem). As guardian
  * stars usam os símbolos astronômicos no próprio app (o FM DB só tem o do Sol).
- * Ficam em public/icons/{types,attributes}/ (fora do git, como as imagens das cartas).
+ * Ficam em public/icons/{types,attributes}/, no git, como as imagens das cartas.
  */
 async function downloadIcons(types: string[], attributes: string[]) {
   const jobs = [

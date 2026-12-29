@@ -3,8 +3,8 @@
  * e as duas artes (original e alterada) das cartas censuradas.
  *
  *   src/data/first-prints.json   set, código, raridade e data da estreia (vai para o git)
- *   public/sets/<slug>.webp      imagens dos produtos (fora do git, como as das cartas)
- *   public/art/<id>-*.webp       artes de src/data/censored.ts (fora do git)
+ *   public/sets/<slug>.webp      imagens dos produtos
+ *   public/art/<id>-*.webp       artes de src/data/censored.ts
  *
  * Fontes: impressões e datas do YGOPRODeck; imagens do Yugipedia (as do YGOPRODeck têm 100 px).
  *
