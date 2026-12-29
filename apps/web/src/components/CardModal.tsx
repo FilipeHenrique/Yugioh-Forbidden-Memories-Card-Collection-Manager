@@ -1,10 +1,19 @@
-import { useEffect, useState } from "react";
-import { binderSlot, censoredOf, firstPrint, pt, imageUrl, isMonster, normName, shopName, tcgRenamed, type Card, type FirstPrint } from "../data";
-import { ArtCompare, ArtFacts } from "./ArtCompare";
+import { useEffect, useRef, useState } from "react";
+import { binderSlot, firstPrint, pt, imageUrl, isMonster, normName, shopName, tcgRenamed, type Card, type FirstPrint } from "../data";
 import type { AppActions } from "../useAppState";
 import { useToast } from "./Toast";
 
-export function CardModal({ card, app, onClose }: { card: Card; app: AppActions; onClose: () => void }) {
+/** Detalhes de uma carta. `list` é a ordem da tela que abriu o modal: setas, teclado ou deslizar passam por ela. */
+export function CardModal({ list, index, onIndex, app, readOnly, onClose }: {
+  list: Card[];
+  index: number;
+  onIndex: (i: number) => void;
+  app: AppActions;
+  /** Só consulta: mostra a quantidade sem deixar mudar (tela Censuradas). */
+  readOnly?: boolean;
+  onClose: () => void;
+}) {
+  const card = list[index];
   const qty = app.state.collection[card.id] ?? 0;
   const wished = app.state.wishlist.includes(card.id);
   const toast = useToast();
@@ -12,36 +21,73 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
     app.setQty(card.id, Math.max(0, qty - 1));
     if (qty === 1) toast(`${card.name} removida`, { label: "Desfazer", onClick: () => app.setQty(card.id, 1) });
   };
+  const go = (step: 1 | -1) => list[index + step] && onIndex(index + step);
   const layout = app.state.binder;
   const bs = binderSlot(card.id, layout);
-  const censored = censoredOf(card.id);
   const first = firstPrint(card.id);
   const mypSearch = `https://mypcards.com/yugioh?ProdutoSearch%5Bquery%5D=${encodeURIComponent(shopName(card))}`;
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return onClose();
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      go(e.key === "ArrowRight" ? 1 : -1);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  });
+  const modalRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    modalRef.current?.scrollTo(0, 0);
+    // as vizinhas já ficam carregadas, para a troca não piscar
+    for (const c of [list[index - 1], list[index + 1]]) if (c) new Image().src = imageUrl(c.id);
+  }, [list, index]);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+
+  const arrow = (step: 1 | -1) => (
+    <button
+      className={`modal-nav ${step === 1 ? "next" : "prev"}`}
+      disabled={!list[index + step]}
+      onClick={(e) => {
+        e.stopPropagation();
+        go(step);
+      }}
+      aria-label={step === 1 ? "Próxima carta" : "Carta anterior"}
+      title={step === 1 ? "Próxima (→)" : "Anterior (←)"}
+    >
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={step === 1 ? "M9 18l6-6-6-6" : "M15 18l-6-6 6-6"} />
+      </svg>
+    </button>
+  );
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>
+    <div
+      className="modal-backdrop card-backdrop"
+      onClick={onClose}
+      onTouchStart={(e) => (touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null)}
+      onTouchEnd={(e) => {
+        const from = touch.current;
+        touch.current = null;
+        if (!from) return;
+        const dx = e.changedTouches[0].clientX - from.x;
+        const dy = e.changedTouches[0].clientY - from.y;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) go(dx < 0 ? 1 : -1);
+      }}
+    >
+      {arrow(-1)}
+      {arrow(1)}
+      <div className="modal" ref={modalRef} role="dialog" aria-label={card.name} onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose} aria-label="Fechar">
           ×
         </button>
-        <div className="modal-side">
-          <img className="modal-img" src={imageUrl(card.id)} alt={card.name} />
-          {censored && (
-            <section className="modal-art">
-              <h3>Arte censurada no TCG</h3>
-              <ArtCompare key={card.id} id={card.id} name={card.name} />
-              <ArtFacts c={censored} />
-            </section>
-          )}
-        </div>
+        <img className="modal-img" src={imageUrl(card.id)} alt={card.name} />
         <div className="modal-body">
-          <div className="num">#{String(card.id).padStart(3, "0")}</div>
+          <div className="num">
+            #{String(card.id).padStart(3, "0")}
+            {list.length > 1 && <span className="modal-pos"> · {index + 1} de {list.length}</span>}
+          </div>
           <h2>{card.name}</h2>
           {tcgRenamed(card) ? (
             <div className="tcg renamed">
@@ -111,9 +157,9 @@ export function CardModal({ card, app, onClose }: { card: Card; app: AppActions;
 
           <div className="qty-row">
             <span>Quantidade</span>
-            <button onClick={decrement}>−</button>
+            {!readOnly && <button onClick={decrement}>−</button>}
             <b>{qty}</b>
-            <button onClick={() => app.setQty(card.id, qty + 1)}>+</button>
+            {!readOnly && <button onClick={() => app.setQty(card.id, qty + 1)}>+</button>}
             <button className={`star ${wished ? "on" : ""}`} onClick={() => app.toggleWish(card.id)}>
               ★ {wished ? "Quero" : "Marcar quero"}
             </button>

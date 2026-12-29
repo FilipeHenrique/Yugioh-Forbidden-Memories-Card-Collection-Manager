@@ -11,7 +11,7 @@ Funciona no navegador ou como programa para Windows, com as mesmas telas.
 - **Montar a coleção:** um clique adiciona a carta, outro remove, e <kbd>Ctrl+Z</kbd> desfaz. Dá para marcar cópias e **★ Quero** nas prioridades.
 - **Ver como na pasta:** cada carta tem folha, página e casa. A visualização **Pasta** mostra a coleção como um fichário aberto, com 4, 9, 12 ou 16 cartas por página.
 - **Achar qualquer carta:** pelo nome do FM, do TCG ou em português, ou pelo número.
-- **Filtrar:** por categoria, tipo, atributo, guardian star, nível, ATK e se a carta existe no TCG, inclusive as que lá têm **outro nome** (Cursebreaker é De-Spell, Oscillo Hero #2 é Wattkid) e as que só saíram no Japão.
+- **Filtrar:** por categoria, tipo, atributo, guardian star, nível, ATK, coleção do TCG e se a carta existe no TCG, inclusive as que lá têm **outro nome** (Cursebreaker é De-Spell, Oscillo Hero #2 é Wattkid) e as que só saíram no Japão.
 - **Ver de onde a carta veio:** o detalhe mostra a primeira impressão no TCG, com a imagem do booster ou deck.
 - **Comparar as artes censuradas:** as 55 cartas que o TCG alterou, com antes e depois lado a lado.
 - **Backup:** exportar e importar a coleção.

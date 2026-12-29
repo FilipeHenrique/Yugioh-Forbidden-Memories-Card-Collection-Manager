@@ -25,7 +25,7 @@ O [README](../README.md) apresenta o app. Aqui ficam os detalhes de cada tela, c
 Os filtros ficam numa **barra à direita** que recolhe. Recolhida, sobra uma faixa com o ícone, o número de filtros ativos e um × para limpar.
 
 - **Ordenação** por nº, nome, ATK, DEF ou nível. Na pasta, a ordem é sempre por número.
-- **Filtros em chips com ícone e contagem:** categoria, tipo de monstro, atributo, guardian star, faixa de nível, ATK mínimo, se a carta existe no TCG (**Sim**, **Com outro nome**, **Só no Japão** ou **Só no FM**) e se a arte foi censurada. Os rótulos estão em português (Dragão, Trevas, Sol…).
+- **Filtros em chips com ícone e contagem:** categoria, tipo de monstro, atributo, guardian star, faixa de nível, ATK mínimo, se a carta existe no TCG (**Sim**, **Com outro nome**, **Só no Japão** ou **Só no FM**) e a **coleção** em que ela saiu pela primeira vez em inglês (Legend of Blue Eyes, Metal Raiders…; as reimpressões não contam). Os rótulos estão em português (Dragão, Trevas, Sol…).
 - **Vários valores por filtro:** categoria, tipo, atributo e guardian star aceitam várias opções. Dentro de um filtro vale qualquer uma delas (Dragão **ou** Trovão); entre filtros diferentes, valem todos.
 - **Opções sem resultado ficam desativadas:** uma opção que zeraria o resultado aparece apagada. Escolher só magia ou armadilha desliga os filtros que valem apenas para monstros.
 - **Adicionar/Remover filtradas** de uma vez, útil no cadastro inicial (pede confirmação).
@@ -33,7 +33,7 @@ Os filtros ficam numa **barra à direita** que recolhe. Recolhida, sobra uma fai
 ![Filtros: dragões e trovões que faltam, por ATK](screenshots/filters.webp)
 
 ### Artes censuradas
-O TCG alterou a arte de 55 cartas do FM: auréolas, sangue, armas, símbolos e roupas. Na grade, elas têm o selo **◐**. O filtro **Arte censurada no TCG** troca a grade pela comparação: arraste a barra para ver a arte original e a alterada. Cada carta diz o que mudou, qual das duas o FM usa e se a original existe em inglês, com o código a procurar.
+O TCG alterou a arte de 55 cartas do FM: auréolas, sangue, armas, símbolos e roupas. Na grade, elas têm o selo **◐**. A visualização **Censuradas**, ao lado de **Grade** e **Pasta**, mostra a comparação de todas: arraste a barra para ver a arte original e a alterada. Cada carta diz o que mudou, qual das duas o FM usa e se a original existe em inglês, com o código a procurar. **Diferente da do FM** deixa só as que pedem cuidado na compra. Essa tela é só para consulta: as que você tem aparecem com borda verde, e adicionar ou remover é na grade ou na pasta.
 
 - **Todas:** as 55. A maioria já aparece alterada no FM em inglês, então a carta do TCG é igual à do jogo.
 - **Diferente da do FM:** as 12 em que o FM manteve a original. Em 7 delas a original saiu nas primeiras impressões; nas outras 5, nunca em inglês.
@@ -59,7 +59,7 @@ Com filtros ativos, a pasta é montada **só com as cartas filtradas**, em ordem
 ### Detalhes da carta
 Mostra os atributos, o password, a descrição e o nome oficial no TCG e em português. Também mostra a posição na pasta, a quantidade e um link para buscar a carta na MYP.
 
-Para as cartas do TCG, traz a **primeira impressão**: booster, deck ou promo em que ela saiu, com imagem, código, raridade e data. Se a arte foi censurada, a comparação aparece aqui também.
+Para as cartas do TCG, traz a **primeira impressão**: booster, deck ou promo em que ela saiu, com imagem, código, raridade e data. Com a carta aberta, as setas da tela ou do teclado (← →) passam para a anterior ou a próxima, na ordem da grade ou da pasta e só entre as filtradas; no celular, deslize para o lado. Ao fechar, a tela vai até a última carta vista.
 
 ![Detalhes da carta](screenshots/card-detail.webp)
 

@@ -74,6 +74,22 @@ export function firstPrint(id: number): FirstPrint | null {
   };
 }
 
+/** Coleções em que alguma carta saiu pela primeira vez, da que tem mais cartas para a que tem menos. */
+export const FIRST_SETS = (() => {
+  const sets = Object.entries(firstPrintsJson.sets as Record<string, { name: string; date: string; image: string | null }>).map(([id, s]) => ({
+    id,
+    name: s.name.replace(/ \(TCG\)$/, ""),
+    date: s.date,
+    imageUrl: s.image ? `/sets/${id}.webp` : null,
+    cards: new Set<number>(),
+  }));
+  for (const [card, p] of Object.entries(firstPrintsJson.cards as Record<string, { set: string; also?: string[] }>))
+    for (const s of sets) if (s.id === p.set || p.also?.includes(s.name)) s.cards.add(Number(card));
+  return sets.filter((s) => s.cards.size).sort((a, b) => b.cards.size - a.cards.size || a.date.localeCompare(b.date));
+})();
+const FIRST_SET_CARDS = new Map(FIRST_SETS.map((s) => [s.id, s.cards]));
+export const inFirstSet = (id: number, set: string) => !!FIRST_SET_CARDS.get(set)?.has(id);
+
 /** Sets do TCG: código → nome ("LOB" → "Legend of Blue Eyes White Dragon") (scripts/fetch-card-sets.ts). */
 export const SETS = cardSetsJson.sets as Record<string, string>;
 const CARD_SETS = cardSetsJson.cards as Record<string, string[]>;
